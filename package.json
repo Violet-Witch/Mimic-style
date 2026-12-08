@@ -1,0 +1,18 @@
+{
+  "name": "mimic-style",
+  "version": "1.6.0",
+  "private": true,
+  "description": "옵시디언 플러그인 미믹: 코드블록을 카톡·에타·디씨·트위터 st로",
+  "scripts": {
+    "build": "esbuild src/main.ts --bundle --format=cjs --platform=browser --target=es2020 --external:obsidian --outfile=main.js",
+    "check": "tsc -p .",
+    "test": "esbuild tests/run.ts --bundle --platform=node --outfile=tests/.out.js --log-level=error --alias:obsidian=./tests/fake-obsidian.ts && node tests/.out.js",
+    "look": "node tests/look.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "obsidian": "1.14.4",
+    "playwright": "^1.63.0",
+    "typescript": "7.0.2"
+  }
+}
