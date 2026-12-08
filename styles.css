@@ -1,0 +1,444 @@
+/* ── 미믹 ────────────────────────────────────────────
+   색은 형식마다 변수로 모아 둠 (라이트 → 아래 다크에서 덮어씀).
+   배경색은 설정에서 고르면 --mimic-bg-user 로 들어와 라이트·다크 둘 다 이김 */
+
+/* 읽기 모드에서는 짤, 쓰기 화면(라이브 미리보기·소스)에서는 적힌 글자 그대로.
+   쓰기 화면 안에 끼워 넣은(![[...]]) 다른 노트는 읽기 모양이라 짤로 둠 */
+.mimic-raw {
+	display: none;
+	margin: 0;
+	padding: 10px 14px;
+	border-radius: var(--radius-s, 4px);
+	background: var(--code-background, rgba(0, 0, 0, 0.05));
+	color: var(--code-normal, inherit);
+	font-family: var(--font-monospace, monospace);
+	font-size: var(--code-size, 0.9em);
+	white-space: pre-wrap;
+	word-break: break-word;
+	text-align: left;
+	cursor: text;
+}
+.markdown-source-view .mimic-block > .mimic { display: none; }
+.markdown-source-view .mimic-block > .mimic-raw { display: block; }
+.markdown-source-view .markdown-embed .mimic-block > .mimic { display: block; }
+.markdown-source-view .markdown-embed .mimic-block > .mimic-raw { display: none; }
+
+.mimic {
+	--mimic-width: 400px;
+	--mimic-font: var(--font-text, sans-serif); /* 시스템 = 옵시디언 글꼴 */
+	box-sizing: border-box;
+	width: 100%;
+	max-width: var(--mimic-width);
+	margin: 0 auto;
+	font-family: var(--mimic-font);
+	font-size: 14px;
+	line-height: 1.45;
+	text-align: left;
+	background: var(--mimic-bg-user, var(--mimic-bg));
+	color: var(--mimic-text);
+	-webkit-user-select: text;
+	user-select: text;
+}
+.mimic *, .mimic *::before, .mimic *::after { box-sizing: border-box; }
+
+.mimic-avatar {
+	flex: none;
+	overflow: hidden;
+	display: flex;
+	align-items: flex-end;
+	justify-content: center;
+	background: var(--mimic-avatar-bg);
+}
+.mimic-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mimic-avatar .mimic-person { width: 78%; height: 78%; color: var(--mimic-avatar-fg); }
+
+.mimic-counts { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.mimic-count { display: inline-flex; align-items: center; gap: 4px; }
+.mimic-icon { width: 16px; height: 16px; flex: none; }
+.mimic-counts.is-small .mimic-icon { width: 13px; height: 13px; }
+
+/* ── 색: 라이트 ─────────────────────────────────────── */
+
+.mimic-kakao {
+	--mimic-bg: #bacee0;
+	--mimic-text: #111;
+	--mimic-avatar-bg: #a3b9cc;
+	--mimic-avatar-fg: #fff;
+	--mk-mine: #fee500;
+	--mk-mine-text: #111;
+	--mk-other: #ffffff;
+	--mk-other-text: #111;
+	--mk-name: #4b5561;
+	--mk-time: #55606b;
+	--mk-pill: rgba(0, 0, 0, 0.14);
+	--mk-pill-text: #fff;
+	--mk-line: #3a3f45; /* 테두리만: 상대 말풍선 선 */
+	--mk-mine-line: #b08900; /* 테두리만: 내 말풍선 선 (하늘색 배경에서 보이게 진한 노랑) */
+}
+.mimic-eta {
+	--mimic-bg: #ffffff;
+	--mimic-text: #111;
+	--mimic-avatar-bg: #e2e2e2;
+	--mimic-avatar-fg: #fff;
+	--me-line: #eeeeee;
+	--me-reply: #f8f8f8;
+	--me-sub: #aaaaaa;
+}
+.mimic-dc {
+	--mimic-bg: #ffffff;
+	--mimic-text: #222;
+	--md-accent: #3b4890;
+	--md-line: #dddddd;
+	--md-line-soft: #eeeeee;
+	--md-reply: #fafafa;
+	--md-sub: #888888;
+	--md-meta: #555555;
+	--md-vote-line: #cccccc;
+}
+.mimic-twitter {
+	--mimic-bg: #ffffff;
+	--mimic-text: #0f1419;
+	--mimic-avatar-bg: #cfd9de;
+	--mimic-avatar-fg: #fff;
+	--mt-sub: #536471;
+	--mt-line: #eff3f4;
+	--mt-quote-line: #cfd9de;
+}
+
+.mimic-memo {
+	--mimic-bg: #f4f1ea;
+	--mimic-text: #1d1d1f;
+	--mimic-avatar-bg: #d9d3c5;
+	--mimic-avatar-fg: #fff;
+	--mm-mine: #ffd84d;
+	--mm-mine-text: #1d1d1f;
+	--mm-other: #ffffff;
+	--mm-other-text: #1d1d1f;
+	--mm-memo: #fff6bf;
+	--mm-memo-text: #3a3320;
+	--mm-rule: #e2d383; /* 메모장 줄 */
+	--mm-mine-line: #b08900; /* 테두리 모양일 때 선 */
+	--mm-other-line: #a39c8d;
+	--mm-memo-line: #c2a84a;
+	--mm-sub: #8a8578;
+	--mm-pill: rgba(0, 0, 0, 0.08);
+}
+
+/* ── 색: 다크 (옵시디언이 다크거나, 설정에서 늘 다크) ── */
+
+.theme-dark .mimic-block:not(.is-light) .mimic-kakao,
+.mimic-block.is-dark .mimic-kakao {
+	--mimic-bg: #2a2d31;
+	--mimic-text: #e8e8e8;
+	--mimic-avatar-bg: #4a5059;
+	--mimic-avatar-fg: #9aa1aa;
+	--mk-other: #3b3f45;
+	--mk-other-text: #e8e8e8;
+	--mk-name: #b9bec5;
+	--mk-time: #8d939b;
+	--mk-pill: rgba(255, 255, 255, 0.1);
+	--mk-pill-text: #d8d8d8;
+	--mk-line: #c9ced4;
+	--mk-mine-line: #fee500;
+}
+.theme-dark .mimic-block:not(.is-light) .mimic-eta,
+.mimic-block.is-dark .mimic-eta {
+	--mimic-bg: #1c1c1e;
+	--mimic-text: #ececec;
+	--mimic-avatar-bg: #3a3a3c;
+	--mimic-avatar-fg: #8e8e93;
+	--me-line: #2f2f31;
+	--me-reply: #262628;
+	--me-sub: #77777c;
+}
+.theme-dark .mimic-block:not(.is-light) .mimic-dc,
+.mimic-block.is-dark .mimic-dc {
+	--mimic-bg: #1e1f22;
+	--mimic-text: #dddddd;
+	--md-accent: #6f7fd6;
+	--md-line: #38393d;
+	--md-line-soft: #2c2d30;
+	--md-reply: #25262a;
+	--md-sub: #8a8a8a;
+	--md-meta: #a9a9a9;
+	--md-vote-line: #4a4b50;
+}
+.theme-dark .mimic-block:not(.is-light) .mimic-twitter,
+.mimic-block.is-dark .mimic-twitter {
+	--mimic-bg: #000000;
+	--mimic-text: #e7e9ea;
+	--mimic-avatar-bg: #333639;
+	--mimic-avatar-fg: #71767b;
+	--mt-sub: #71767b;
+	--mt-line: #2f3336;
+	--mt-quote-line: #2f3336;
+}
+
+.theme-dark .mimic-block:not(.is-light) .mimic-memo,
+.mimic-block.is-dark .mimic-memo {
+	--mimic-bg: #1f1f1f;
+	--mimic-text: #ececec;
+	--mimic-avatar-bg: #3a3a3c;
+	--mimic-avatar-fg: #8e8e93;
+	--mm-other: #333335;
+	--mm-other-text: #ececec;
+	--mm-memo: #3d3826;
+	--mm-memo-text: #f1e9c9;
+	--mm-rule: #6b6349;
+	--mm-mine-line: #ffd84d;
+	--mm-other-line: #8a8a90;
+	--mm-memo-line: #a8955c;
+	--mm-sub: #8e8a80;
+	--mm-pill: rgba(255, 255, 255, 0.1);
+}
+
+/* ── 카톡 ─────────────────────────────────────────── */
+
+.mimic-kakao { padding: 12px 10px 14px; }
+.mimic-kakao-date, .mimic-kakao-notice { display: flex; justify-content: center; margin: 12px 0; }
+.mimic-kakao-date span, .mimic-kakao-notice span {
+	background: var(--mk-pill);
+	color: var(--mk-pill-text);
+	font-size: 12px;
+	padding: 3px 12px;
+	border-radius: 12px;
+}
+
+.mimic-kakao-row { display: flex; align-items: flex-start; gap: 8px; margin-top: 4px; }
+.mimic-kakao-row.is-first { margin-top: 10px; }
+.mimic-kakao-row.is-mine { justify-content: flex-end; }
+.mimic-kakao-avatar, .mimic-avatar-space { width: 40px; height: 40px; border-radius: 15px; }
+.mimic-avatar-space { flex: none; }
+.mimic-kakao-col { display: flex; flex-direction: column; min-width: 0; max-width: 78%; }
+.mimic-kakao-row.is-mine .mimic-kakao-col { align-items: flex-end; }
+.mimic-kakao-name { font-size: 12.5px; color: var(--mk-name); margin: 0 0 4px 2px; }
+.mimic-kakao-line { display: flex; align-items: flex-end; gap: 5px; }
+.mimic-kakao-row.is-mine .mimic-kakao-line { flex-direction: row-reverse; }
+.mimic-kakao-bubble {
+	position: relative;
+	padding: 7px 10px;
+	border-radius: 13px;
+	background: var(--mk-other);
+	color: var(--mk-other-text);
+	white-space: pre-wrap;
+	word-break: break-word;
+	font-size: 14px;
+}
+.mimic-kakao-row.is-mine .mimic-kakao-bubble { background: var(--mk-mine); color: var(--mk-mine-text); }
+/* 첫 말풍선 꼬리 */
+.mimic-kakao-row.is-first .mimic-kakao-bubble::before {
+	content: "";
+	position: absolute;
+	top: 6px;
+	width: 10px;
+	height: 10px;
+	background: inherit;
+}
+.mimic-kakao-row.is-first.is-other .mimic-kakao-bubble::before { left: -4px; clip-path: polygon(100% 0, 0 0, 100% 100%); }
+.mimic-kakao-row.is-first.is-mine .mimic-kakao-bubble::before { right: -4px; clip-path: polygon(0 0, 100% 0, 0 100%); }
+.mimic-kakao-time { flex: none; font-size: 10.5px; color: var(--mk-time); white-space: nowrap; }
+
+/* 테두리만 (꼬리는 선을 못 그려서 뺌) */
+.mimic-block.is-outline .mimic-kakao-bubble {
+	background: transparent;
+	border: 1.5px solid var(--mk-line);
+	color: var(--mimic-text);
+	padding: 6px 9px;
+}
+.mimic-block.is-outline .mimic-kakao-row.is-mine .mimic-kakao-bubble {
+	background: transparent;
+	border-color: var(--mk-mine-line);
+	color: var(--mimic-text);
+}
+.mimic-block.is-outline .mimic-kakao-bubble::before { display: none; }
+
+/* 배경 없음: 카드 바탕과 바깥 테두리만 뺌 */
+.mimic-block.is-transparent .mimic { background: transparent; }
+.mimic-block.is-transparent .mimic-eta,
+.mimic-block.is-transparent .mimic-twitter { border-color: transparent; }
+.mimic-block.is-transparent .mimic-eta-comment.is-reply { border-bottom-color: transparent; }
+
+/* 카톡 배경 없음: 날짜·알림 칸의 흰 글씨가 노트 배경에 묻히지 않게 */
+.mimic-block.is-transparent .mimic-kakao-date span,
+.mimic-block.is-transparent .mimic-kakao-notice span { color: var(--mk-name); }
+
+/* ── 에타 ─────────────────────────────────────────── */
+
+.mimic-eta { padding: 16px; border: 1px solid var(--me-line); }
+.mimic-eta-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.mimic-eta-avatar { width: 36px; height: 36px; border-radius: 10px; }
+.mimic-eta-avatar.is-small { width: 24px; height: 24px; border-radius: 7px; }
+.mimic-eta-name { font-weight: 700; font-size: 14px; }
+.mimic-eta-name.is-writer { color: #00b4d8; }
+.mimic-eta-title { font-weight: 700; font-size: 17px; margin-bottom: 6px; }
+.mimic-eta-body { white-space: pre-wrap; word-break: break-word; font-size: 14.5px; }
+.mimic-eta-counts { margin-top: 12px; font-size: 13px; gap: 10px; }
+.mimic-eta-counts .is-like { color: #f91f15; }
+.mimic-eta-counts .is-comment { color: #0ca5af; }
+.mimic-eta-counts .is-scrap { color: #f2b51a; }
+.mimic-eta-comments { margin-top: 14px; border-top: 1px solid var(--me-line); }
+.mimic-eta-comment { display: flex; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--me-line); }
+.mimic-eta-comment.is-reply { padding: 10px 10px; background: var(--me-reply); border-bottom-color: var(--mimic-bg-user, var(--mimic-bg)); }
+.mimic-eta-reply-arrow { width: 16px; height: 16px; color: var(--me-sub); flex: none; margin-top: 4px; }
+.mimic-eta-comment-inner { flex: 1; min-width: 0; }
+.mimic-eta-comment-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.mimic-eta-comment-head .mimic-eta-name { font-size: 13px; }
+.mimic-eta-comment-text { white-space: pre-wrap; word-break: break-word; font-size: 14px; }
+.mimic-eta-comment .mimic-eta-counts { margin-top: 4px; font-size: 12px; }
+
+/* ── 디씨 ─────────────────────────────────────────── */
+
+.mimic-dc { border-top: 2px solid var(--md-accent); font-size: 13px; }
+.mimic-dc-top { padding: 12px 12px 10px; border-bottom: 1px solid var(--md-line); }
+.mimic-dc-title { font-weight: 700; font-size: 16px; margin-bottom: 6px; }
+.mimic-dc-meta { display: flex; gap: 2px; align-items: center; font-size: 12px; color: var(--md-meta); }
+.mimic-dc-nick { color: var(--mimic-text); }
+.mimic-dc-ip { color: var(--md-sub); }
+.mimic-dc-view { margin-left: auto; color: var(--md-sub); }
+.mimic-dc-body { padding: 16px 12px 20px; white-space: pre-wrap; word-break: break-word; font-size: 14px; }
+.mimic-dc-votes { display: flex; justify-content: center; gap: 14px; padding: 4px 0 18px; }
+.mimic-dc-vote {
+	min-width: 70px;
+	border: 1px solid var(--md-vote-line);
+	border-radius: 4px;
+	padding: 6px 10px;
+	text-align: center;
+}
+.mimic-dc-vote-value { font-weight: 700; font-size: 16px; }
+.mimic-dc-vote.is-like .mimic-dc-vote-value { color: #d31900; }
+.mimic-dc-vote.is-dislike .mimic-dc-vote-value { color: var(--md-accent); }
+.mimic-dc-vote-key { font-size: 11.5px; color: var(--md-meta); }
+.mimic-dc-comments { border-top: 2px solid var(--md-accent); }
+.mimic-dc-comments-head { padding: 8px 12px; font-weight: 700; font-size: 13px; border-bottom: 1px solid var(--md-line); }
+.mimic-dc-comment { padding: 8px 12px; border-bottom: 1px solid var(--md-line-soft); }
+.mimic-dc-comment.is-reply { padding-left: 30px; background: var(--md-reply); position: relative; }
+.mimic-dc-comment.is-reply::before { content: "ㄴ"; position: absolute; left: 13px; top: 8px; color: var(--md-sub); }
+.mimic-dc-comment-head { display: flex; gap: 2px; align-items: center; font-size: 12px; margin-bottom: 2px; }
+.mimic-dc-writer { margin-left: 4px; font-size: 11px; color: #fff; background: var(--md-accent); border-radius: 3px; padding: 0 4px; }
+.mimic-dc-comment-text { white-space: pre-wrap; word-break: break-word; }
+.mimic-dc-comment .mimic-dc-counts { margin-top: 2px; color: var(--md-sub); font-size: 11.5px; }
+
+/* ── 트위터 ───────────────────────────────────────── */
+
+.mimic-twitter { border: 1px solid var(--mt-line); font-size: 15px; }
+.mimic-tw-tweet { display: flex; gap: 10px; padding: 12px 14px; }
+.mimic-tw-tweet + .mimic-tw-tweet { border-top: 1px solid var(--mt-line); }
+.mimic-tw-avatar { width: 40px; height: 40px; border-radius: 50%; }
+.mimic-tw-avatar.is-tiny { width: 20px; height: 20px; }
+.mimic-tw-col { flex: 1; min-width: 0; }
+.mimic-tw-who { display: flex; gap: 4px; align-items: baseline; flex-wrap: wrap; }
+.mimic-tw-name { font-weight: 700; }
+.mimic-tw-handle { color: var(--mt-sub); }
+.mimic-tw-body { margin-top: 2px; white-space: pre-wrap; word-break: break-word; }
+.mimic-tw-tweet.is-main .mimic-tw-body { font-size: 16px; }
+.mimic-tw-quote { margin-top: 10px; border: 1px solid var(--mt-quote-line); border-radius: 14px; padding: 10px 12px; }
+.mimic-tw-quote-head { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.mimic-tw-quote-body { margin-top: 2px; white-space: pre-wrap; word-break: break-word; font-size: 14px; }
+.mimic-tw-counts { margin-top: 10px; color: var(--mt-sub); font-size: 13px; gap: 22px; }
+.mimic-tw-counts .is-like { color: #f91880; }
+
+/* ── 사과의 메모장 (노트 한 조각씩 그려서 이어 붙음, 촘촘하게) ── */
+
+.mimic-memo { padding: 2px 10px; font-size: 14px; }
+.mimic-memo-date { display: flex; justify-content: center; margin: 8px 0; }
+.mimic-memo-date span { background: var(--mm-pill); color: var(--mm-sub); font-size: 11.5px; padding: 2px 10px; border-radius: 10px; }
+.mimic-memo-row { display: flex; align-items: flex-start; gap: 6px; margin-top: 2px; }
+.mimic-memo-row.is-first { margin-top: 8px; }
+.mimic-memo-row.is-mine { justify-content: flex-end; }
+.mimic-memo-avatar, .mimic-memo-avatar-space { width: 32px; height: 32px; border-radius: 12px; flex: none; }
+.mimic-memo-col { display: flex; flex-direction: column; min-width: 0; max-width: 76%; }
+.mimic-memo-row.is-mine .mimic-memo-col { align-items: flex-end; }
+.mimic-memo-name { font-size: 12px; color: var(--mm-sub); margin: 0 0 2px 2px; }
+.mimic-memo-line { display: flex; align-items: flex-end; gap: 4px; }
+.mimic-memo-row.is-mine .mimic-memo-line { flex-direction: row-reverse; }
+.mimic-memo-time { flex: none; font-size: 10px; color: var(--mm-sub); white-space: nowrap; }
+.mimic-memo-bubble {
+	position: relative;
+	padding: 5px 10px;
+	background: var(--mm-c, var(--mm-other));
+	color: var(--mm-t, var(--mm-other-text));
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+.mimic-memo-row.is-mine .mimic-memo-bubble { background: var(--mm-mine); color: var(--mm-mine-text); }
+
+/* 메모장 상자: 위에 띠, 줄 쳐진 종이 */
+.mimic-memo-note {
+	--mm-gap: 1.5em; /* 줄 간격 */
+	width: 240px;
+	max-width: 100%;
+	padding: 16px 12px 8px;
+	background-color: var(--mm-memo);
+	color: var(--mm-memo-text);
+	background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--mm-gap) - 1px), var(--mm-rule) calc(var(--mm-gap) - 1px), var(--mm-rule) var(--mm-gap));
+	background-position: 0 16px;
+	background-origin: border-box;
+	box-shadow: inset 0 8px 0 rgba(0, 0, 0, 0.08);
+	position: relative;
+}
+.mimic-memo-note-text { white-space: pre-wrap; word-break: break-word; line-height: var(--mm-gap); }
+.mimic-memo-shared { align-self: flex-end; margin-top: 3px; font-size: 11px; color: var(--mm-sub); }
+
+/* 모양 셋: 기본(둥근) · 테두리 · 끝이 접힌 네모 — 말풍선과 메모장 상자 같이 */
+.mimic-block.is-round .mimic-memo-bubble { border-radius: 14px; }
+.mimic-block.is-round .mimic-memo-note { border-radius: 10px; }
+
+.mimic-block.is-outline .mimic-memo-bubble {
+	border-radius: 14px;
+	background: transparent;
+	color: var(--mimic-text);
+	border: 1.5px solid var(--mm-c, var(--mm-other-line));
+	padding: 4px 9px;
+}
+.mimic-block.is-outline .mimic-memo-row.is-mine .mimic-memo-bubble { background: transparent; color: var(--mimic-text); border-color: var(--mm-mine-line); }
+.mimic-block.is-outline .mimic-memo-note { border-radius: 10px; background-color: transparent; color: var(--mimic-text); border: 1.5px solid var(--mm-memo-line); box-shadow: none; }
+
+.mimic-block.is-folded .mimic-memo-bubble,
+.mimic-block.is-folded .mimic-memo-note {
+	border-radius: 2px;
+	clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+}
+.mimic-block.is-folded .mimic-memo-bubble::after,
+.mimic-block.is-folded .mimic-memo-note::after {
+	content: "";
+	position: absolute;
+	top: 0;
+	right: 0;
+	width: 10px;
+	height: 10px;
+	background: linear-gradient(to bottom left, transparent 50%, rgba(0, 0, 0, 0.2) 50%);
+}
+
+/* ── 설정 화면 탭 ─────────────────────────────────── */
+
+/* 키메라처럼 글자 탭 + 고른 탭 밑줄. 폰에서도 한 줄: 넘치면 옆으로 밀어서 봄.
+   옵시디언 버튼 모양(특히 모바일)이 이기지 않게 !important */
+.mimic-tabs { display: flex; flex-wrap: nowrap; gap: var(--size-4-1, 4px); overflow-x: auto; scrollbar-width: none; margin-bottom: var(--size-4-3, 12px); border-bottom: 1px solid var(--background-modifier-border); }
+.mimic-tabs::-webkit-scrollbar { display: none; }
+.mimic-tab {
+	flex: none;
+	white-space: nowrap;
+	height: auto !important;
+	background: transparent !important;
+	box-shadow: none !important;
+	border: none !important;
+	border-bottom: 2px solid transparent !important;
+	border-radius: 0 !important;
+	padding: var(--size-4-2, 8px) var(--size-4-3, 12px) !important;
+	color: var(--text-muted) !important;
+	cursor: pointer;
+}
+.mimic-tab:hover { color: var(--text-normal) !important; }
+.mimic-tab.is-active { color: var(--text-normal) !important; border-bottom-color: var(--interactive-accent) !important; font-weight: var(--font-semibold, 600); }
+.mimic-template textarea { width: 100%; min-height: 10em; font-family: var(--font-monospace); }
+.mimic-template.setting-item { flex-wrap: wrap; }
+.mimic-template .setting-item-control { width: 100%; margin-top: 8px; }
+
+/* 체크박스 목록 (초기화 창, 적용할 곳 창) */
+.mimic-checks { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 4px; }
+.mimic-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.mimic-scope-search { width: 100%; margin-bottom: 8px; }
+.mimic-scope-list { max-height: 55vh; overflow-y: auto; }
+.mimic-scope-row { display: flex; align-items: center; gap: 4px; padding: 3px 0; }
+.mimic-scope-arrow { width: 16px; flex: none; text-align: center; color: var(--text-muted); cursor: pointer; }
+.mimic-scope-empty { color: var(--text-muted); padding: 8px 4px; }
