@@ -55,11 +55,38 @@ export function sameLook(a: LookValues, b: LookValues): boolean {
 	return (Object.keys(a) as (keyof LookValues)[]).every((k) => a[k] === b[k]);
 }
 
+/** 사람 하나: 이름과 사진, 메모장 말풍선 색 */
+export interface Person {
+	name: string; // 카톡·메모장 이름, 트위터 아이디(@ 있든 없든) 또는 이름
+	image: string; // 볼트 안 이미지 경로·[[링크]]·사진 폴더 안 파일 이름, 또는 data: 주소(파일에 담겨 온 그림)
+	color: string; // 메모장 말풍선 색 (비면 상대 기본색)
+}
+
+export function cleanPeople(raw: any): Person[] {
+	return Array.isArray(raw)
+		? raw.filter((p) => p && typeof p === "object").map((p) => ({ name: String(p.name ?? ""), image: String(p.image ?? ""), color: String(p.color ?? "") }))
+		: [];
+}
+
+/** 이름이 같은 사람은 바꾸고, 없던 사람은 뒤에 붙임 (트위터 @는 있든 없든 같은 사람) */
+export function mergePeople(list: Person[], add: Person[]): Person[] {
+	const key = (p: Person) => p.name.trim().replace(/^@/, "");
+	const out = list.map((p) => ({ ...p }));
+	for (const p of add) {
+		if (!key(p)) continue;
+		const i = out.findIndex((x) => key(x) === key(p));
+		if (i >= 0) out[i] = { ...p };
+		else out.push({ ...p });
+	}
+	return out;
+}
+
 export interface Theme {
 	id: string;
 	name: string;
 	file: string; // 가져온 파일 이름 (내가 저장한 테마면 "")
 	skins: Partial<Record<Skin, LookValues>>;
+	people?: Partial<Record<Skin, Person[]>>; // 테마를 고르면 그 탭 사람 목록에 더해짐
 }
 
 /** 드롭다운에 보일 이름 */
@@ -67,26 +94,228 @@ export function themeLabel(t: Theme): string {
 	return t.file ? `${t.name} (${t.file})` : t.name;
 }
 
-// ── 테마 파일 ───────────────────────────────────────────
+// ── 테마(묶음) 파일 ─────────────────────────────────────
 
 export const THEME_MARK = "mimic-theme";
 
-export function themeFileText(name: string, skins: Partial<Record<Skin, LookValues>>): string {
-	return JSON.stringify({ type: THEME_MARK, version: 1, name, skins }, null, 2);
+/** 파일 하나에 담을 수 있는 것. 다 고를 수 있고 비어도 됨 */
+export interface Bundle {
+	name: string;
+	looks: Partial<Record<Skin, LookValues>>; // 겉모양 (가져오면 테마 목록에)
+	people: Partial<Record<Skin, Person[]>>;
+	templates: Partial<Record<Skin, string>>;
+	clocks: Partial<Record<Skin, "12" | "24">>;
+	memoScope: string[] | null;
+	fonts: Record<string, BundleFont>; // 겉모양의 글꼴 값("file:…"·"name:…") → 담긴 글꼴 파일
 }
 
-/** 테마 파일 읽기. 미믹 테마가 아니면 null. 모르는 탭 이름은 버림 */
-export function readThemeFile(text: string, fileName: string, skins: Skin[], id: string): Theme | null {
+/** 파일 안에 담긴 글꼴 하나 */
+export interface BundleFont {
+	name: string; // 풀 때 쓸 파일 이름 (확장자 빼고)
+	data: string; // data:font/…;base64,…
+}
+
+export type BundlePart = "looks" | "fonts" | "people" | "templates" | "clocks" | "memoScope";
+
+export const BUNDLE_PARTS: { id: BundlePart; label: string }[] = [
+	{ id: "looks", label: "겉모양 (테마)" },
+	{ id: "fonts", label: "글꼴 파일" },
+	{ id: "people", label: "사람 목록" },
+	{ id: "templates", label: "내 틀" },
+	{ id: "clocks", label: "시간 형식" },
+	{ id: "memoScope", label: "메모장 적용할 곳" },
+];
+
+export function emptyBundle(name = ""): Bundle {
+	return { name, looks: {}, people: {}, templates: {}, clocks: {}, memoScope: null, fonts: {} };
+}
+
+/** 묶음에 실제로 든 것 */
+export function bundleParts(b: Bundle): BundlePart[] {
+	const has: Record<BundlePart, boolean> = {
+		looks: Object.keys(b.looks).length > 0,
+		fonts: Object.keys(b.fonts).length > 0,
+		people: Object.values(b.people).some((l) => l && l.length),
+		templates: Object.keys(b.templates).length > 0,
+		clocks: Object.keys(b.clocks).length > 0,
+		memoScope: !!b.memoScope?.length,
+	};
+	return BUNDLE_PARTS.map((p) => p.id).filter((id) => has[id]);
+}
+
+export function bundleText(b: Bundle): string {
+	const o: any = { type: THEME_MARK, version: 2, name: b.name, skins: b.looks };
+	if (Object.keys(b.people).length) o.people = b.people;
+	if (Object.keys(b.templates).length) o.templates = b.templates;
+	if (Object.keys(b.clocks).length) o.clocks = b.clocks;
+	if (b.memoScope?.length) o.memoScope = b.memoScope;
+	if (Object.keys(b.fonts).length) o.fonts = b.fonts;
+	return JSON.stringify(o, null, 2);
+}
+
+export function themeFileText(name: string, skins: Partial<Record<Skin, LookValues>>): string {
+	return bundleText({ ...emptyBundle(name), looks: skins });
+}
+
+/** 묶음 파일 읽기. 미믹 파일이 아니거나 든 게 없으면 null. 모르는 탭 이름은 버림 */
+export function readBundle(text: string, fileName: string, skins: Skin[]): Bundle | null {
 	let o: any;
 	try {
 		o = JSON.parse(text);
 	} catch {
 		return null;
 	}
-	if (!o || o.type !== THEME_MARK || typeof o.skins !== "object" || !o.skins) return null;
-	const t: Theme = { id, name: typeof o.name === "string" && o.name.trim() ? o.name.trim() : fileName.replace(/\.json$/i, ""), file: fileName, skins: {} };
-	for (const s of skins) if (o.skins[s]) t.skins[s] = cleanLook(s, o.skins[s]);
-	return Object.keys(t.skins).length ? t : null;
+	if (!o || o.type !== THEME_MARK) return null;
+	const b = emptyBundle(typeof o.name === "string" && o.name.trim() ? o.name.trim() : fileName.replace(/\.json$/i, ""));
+	const obj = (x: any) => (x && typeof x === "object" ? x : {});
+	for (const s of skins) {
+		if (obj(o.skins)[s]) b.looks[s] = cleanLook(s, o.skins[s]);
+		const ppl = cleanPeople(obj(o.people)[s]).filter((p) => p.name.trim());
+		if (ppl.length) b.people[s] = ppl;
+		if (typeof obj(o.templates)[s] === "string") b.templates[s] = o.templates[s];
+		const c = obj(o.clocks)[s];
+		if (c === "12" || c === "24") b.clocks[s] = c;
+	}
+	if (Array.isArray(o.memoScope)) {
+		const list = o.memoScope.filter((x: any) => typeof x === "string" && x.trim());
+		if (list.length) b.memoScope = list;
+	}
+	// 글꼴은 담긴 겉모양이 쓰는 것만, 진짜 글꼴 파일 주소만
+	const used = new Set(Object.values(b.looks).map((l) => l!.font));
+	for (const [key, f] of Object.entries(obj(o.fonts))) {
+		const font: any = f;
+		if (!used.has(key) || !font || typeof font.data !== "string" || !decodeFontUrl(font.data)) continue;
+		b.fonts[key] = { name: typeof font.name === "string" && font.name.trim() ? font.name.trim() : key.replace(/^(file|name):/, "").replace(/^.*\//, "").replace(FONT_EXT, ""), data: font.data };
+	}
+	return bundleParts(b).length ? b : null;
+}
+
+/** 테마 파일 읽기 (겉모양만). 미믹 테마가 아니거나 겉모양이 없으면 null */
+export function readThemeFile(text: string, fileName: string, skins: Skin[], id: string): Theme | null {
+	const b = readBundle(text, fileName, skins);
+	if (!b || !Object.keys(b.looks).length) return null;
+	return { id, name: b.name, file: fileName, skins: b.looks };
+}
+
+/** data: 주소 → 바이트와 확장자 (그림이 아니면 null) */
+export function decodeDataUrl(url: string): { ext: string; bytes: Uint8Array } | null {
+	const m = /^data:image\/([a-z0-9.+-]+);base64,(.*)$/i.exec(url.trim());
+	if (!m) return null;
+	const sub = m[1].toLowerCase();
+	const ext = sub === "jpeg" ? "jpg" : sub === "svg+xml" ? "svg" : sub;
+	if (!/^[a-z0-9]+$/.test(ext)) return null;
+	try {
+		const bin = atob(m[2]);
+		const bytes = new Uint8Array(bin.length);
+		for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+		return { ext, bytes };
+	} catch {
+		return null;
+	}
+}
+
+export const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i;
+
+/** 글꼴 파일 바이트의 앞머리로 종류 알아내기 (모르는 모양이면 null) */
+export function fontKind(bytes: Uint8Array): "ttf" | "otf" | "woff" | "woff2" | null {
+	const head = String.fromCharCode(...bytes.subarray(0, 4));
+	if (head === "wOF2") return "woff2";
+	if (head === "wOFF") return "woff";
+	if (head === "OTTO") return "otf";
+	if (head === "\u0000\u0001\u0000\u0000" || head === "true") return "ttf";
+	return null;
+}
+
+export function bytesToBase64(bytes: Uint8Array): string {
+	let bin = "";
+	for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+	return btoa(bin);
+}
+
+/** 글꼴 바이트 → data: 주소 (글꼴이 아니면 null) */
+export function fontDataUrl(bytes: Uint8Array): string | null {
+	const kind = fontKind(bytes);
+	return kind ? `data:font/${kind};base64,${bytesToBase64(bytes)}` : null;
+}
+
+/** data: 주소(종류 상관없이 base64) → 바이트 */
+function base64Bytes(url: string): Uint8Array | null {
+	const m = /^data:[^,;]*(?:;[^,;]*)*;base64,([A-Za-z0-9+/=\s]*)$/i.exec(url.trim());
+	if (!m) return null;
+	try {
+		const bin = atob(m[1].replace(/\s+/g, ""));
+		const bytes = new Uint8Array(bin.length);
+		for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+		return bytes;
+	} catch {
+		return null;
+	}
+}
+
+/** 스니펫에서 찾은 글꼴 하나 */
+export interface SnippetFont {
+	family: string;
+	file: string; // 스니펫 파일 이름
+	data: string | null; // 담을 수 있으면 data:font/… (안에 글꼴이 박혀 있고 진짜 글꼴일 때만)
+	remote: boolean; // 인터넷 주소·설치 글꼴(local)로만 불러오는지
+}
+
+/**
+ * 스니펫 CSS에서 @font-face만 골라 읽음. @font-face가 없는 스니펫(색·모양 등)은 빈 목록.
+ * 같은 이름이 여러 개(굵게·기울임)면 보통 굵기·보통 모양을 먼저 씀
+ */
+export function snippetFonts(css: string, file: string): SnippetFont[] {
+	const body = css.replace(/\/\*[\s\S]*?\*\//g, "");
+	const byFamily = new Map<string, { font: SnippetFont; regular: boolean }>();
+	for (const m of body.matchAll(/@font-face\s*\{([^{}]*)\}/gi)) {
+		const block = m[1];
+		const fam = /font-family\s*:\s*(?:"([^"]+)"|'([^']+)'|([^;]+))/i.exec(block);
+		const family = (fam?.[1] ?? fam?.[2] ?? fam?.[3] ?? "").trim();
+		if (!family) continue;
+		const weight = /font-weight\s*:\s*([^;]+)/i.exec(block)?.[1].trim().toLowerCase() ?? "normal";
+		const style = /font-style\s*:\s*([^;]+)/i.exec(block)?.[1].trim().toLowerCase() ?? "normal";
+		const regular = (weight === "normal" || weight === "400" || /^\d+\s+\d+$/.test(weight)) && style === "normal";
+		let data: string | null = null;
+		let remote = false;
+		const src = block; // @font-face 안의 url()·local()은 src에만 나옴 (data: 주소 속 ; 때문에 src만 잘라 내지 않음)
+		for (const u of src.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)/gi)) {
+			const url = (u[1] ?? u[2] ?? u[3] ?? "").trim();
+			if (/^data:/i.test(url)) {
+				const bytes = base64Bytes(url);
+				const url2 = bytes ? fontDataUrl(bytes) : null;
+				if (url2) {
+					data = url2;
+					break;
+				}
+			} else if (url) remote = true;
+		}
+		if (/local\(/i.test(src)) remote = true;
+		if (!data && !remote) continue; // 글꼴 데이터도 주소도 없는 이상한 칸
+		const font: SnippetFont = { family, file, data, remote: !data && remote };
+		const old = byFamily.get(family);
+		if (!old || (!old.regular && regular) || (!old.font.data && data && old.regular === regular)) byFamily.set(family, { font, regular });
+	}
+	return [...byFamily.values()].map((x) => x.font);
+}
+
+/** data:font/… 주소 → 바이트와 확장자. 앞머리가 진짜 글꼴일 때만 */
+export function decodeFontUrl(url: string): { ext: string; bytes: Uint8Array } | null {
+	const m = /^data:font\/(ttf|otf|woff2?);base64,([A-Za-z0-9+/=]*)$/.exec(url.trim());
+	if (!m) return null;
+	try {
+		const bin = atob(m[2]);
+		const bytes = new Uint8Array(bin.length);
+		for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+		const kind = fontKind(bytes);
+		return kind ? { ext: kind, bytes } : null;
+	} catch {
+		return null;
+	}
+}
+
+/** 파일 이름으로 못 쓰는 글자 빼기 */
+export function safeName(name: string, fallback: string): string {
+	return name.replace(/[\\/:*?"<>|#^[\]]/g, "").trim() || fallback;
 }
 
 // ── 글꼴 ───────────────────────────────────────────────

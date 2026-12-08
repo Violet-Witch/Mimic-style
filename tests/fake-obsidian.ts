@@ -11,6 +11,8 @@ export class TFile {
 }
 export class TAbstractFile {}
 export class TFolder {}
+export class TextComponent {}
+export const Platform = { isDesktopApp: true, isMobile: false };
 export class Plugin {
 	data: any = null;
 	processors: Record<string, (source: string, el: any, ctx: any) => void> = {};
@@ -111,15 +113,17 @@ export function fakeApp(files: (string | [string, string | Uint8Array])[], views
 		vault: {
 			configDir: ".obsidian",
 			adapter: {
-				exists: async (p: string) => all.some((f) => f.path === p),
+				exists: async (p: string) => all.some((f) => f.path === p || f.path.startsWith(p + "/")),
 				read: async (p: string) => String(all.find((f) => f.path === p)?.data ?? ""),
+				list: async (dir: string) => ({ files: all.filter((f) => f.path.startsWith(dir + "/") && !f.path.slice(dir.length + 1).includes("/")).map((f) => f.path), folders: [] }),
 			},
-			getAbstractFileByPath: (p: string) => all.find((f) => f.path === p) ?? (folders.has(p) ? { path: p } : null),
+			getAbstractFileByPath: (p: string) => all.find((f) => f.path === p) ?? (folders.has(p) || all.some((f) => f.path.startsWith(p + "/")) ? { path: p } : null),
 			getResourcePath: (f: TFile) => "app://vault/" + f.path,
 			getFiles: () => all,
 			read: async (f: TFile) => String(f.data),
 			readBinary: async (f: TFile) => (typeof f.data === "string" ? new TextEncoder().encode(f.data) : f.data).buffer,
 			create: async (p: string, d: string) => { all.push(new TFile(p, d)); },
+			createBinary: async (p: string, d: ArrayBuffer) => { all.push(new TFile(p, new Uint8Array(d))); },
 			createFolder: async (p: string) => { folders.add(p); },
 		},
 		metadataCache: {

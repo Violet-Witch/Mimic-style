@@ -63,6 +63,12 @@ function avatar(parent: HTMLElement, cls: string, url: string | null): HTMLEleme
 	return box;
 }
 
+/** 추가 CSS에서 사람마다 다르게 꾸밀 수 있게 이름(트위터는 아이디도)을 붙임: [data-name="민지"] */
+function named(e: HTMLElement, name: string, handle = "") {
+	if (name) e.setAttribute("data-name", name);
+	if (handle) e.setAttribute("data-handle", handle);
+}
+
 function textBlock(parent: HTMLElement, cls: string, lines: string[]): HTMLElement {
 	// 빈 줄도 그대로 (짤에서 줄 간격 맞추려고)
 	return el(parent, "div", cls, lines.join("\n"));
@@ -102,6 +108,7 @@ export function renderKakao(items: KakaoItem[], ctx: RenderContext): HTMLElement
 		const showTime = !!it.time && !(sameAsNext && next.kind === "msg" && (next.time === it.time || !next.time));
 
 		const row = el(root, "div", `mimic-kakao-row ${it.mine ? "is-mine" : "is-other"}${sameAsPrev ? " is-cont" : " is-first"}`);
+		named(row, it.name);
 		if (!it.mine) {
 			if (sameAsPrev) el(row, "div", "mimic-avatar-space");
 			else avatar(row, "mimic-kakao-avatar", ctx.avatar(it.name));
@@ -211,6 +218,7 @@ function whoLine(parent: HTMLElement, who: Who) {
 
 function tweet(parent: HTMLElement, tw: Tweet, main: boolean, ctx: RenderContext) {
 	const box = el(parent, "div", `mimic-tw-tweet${main ? " is-main" : " is-reply"}`);
+	named(box, tw.who.name, tw.who.handle);
 	avatar(box, "mimic-tw-avatar", whoAvatar(tw.who, ctx));
 	const col = el(box, "div", "mimic-tw-col");
 	whoLine(col, tw.who);
@@ -253,6 +261,7 @@ export function renderMemo(items: MemoItem[], prev: MemoItem | null, ctx: Render
 		const mine = it.name === null;
 		const first = who(before) !== who(it);
 		const row = el(root, "div", `mimic-memo-row ${mine ? "is-mine" : "is-other"}${first ? " is-first" : ""}${it.kind === "memo" ? " is-memo" : ""}`);
+		named(row, it.name ?? "나");
 		if (!mine && look.showOthers) {
 			if (first) avatar(row, "mimic-memo-avatar", ctx.avatar(it.name!));
 			else el(row, "div", "mimic-memo-avatar-space");

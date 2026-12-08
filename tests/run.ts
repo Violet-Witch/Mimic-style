@@ -1,9 +1,9 @@
 // 글자 읽기·플러그인 연결 테스트 (화면은 tests/look.mjs 에서 진짜 브라우저로 봄)
 // 실행: npm test
-import { MarkdownView, drawn, fakeApp, fakeEditor, icons, opened } from "obsidian";
-import Mimic, { DEFAULT_COLORS, THANKS, defaultColor, isMimicData, scopeSummary, toggleScope } from "../src/main";
+import { MarkdownView, Platform, drawn, fakeApp, fakeEditor, icons, notices, opened } from "obsidian";
+import Mimic, { DEFAULT_COLORS, THANKS, defaultColor, explorerHideCss, isMimicData, scopeSummary, toggleScope } from "../src/main";
 import { SKINS, TEMPLATES, bodyStart, fillTemplate, findBlockLine, formatDate, formatTime, parseBoard, parseCounts, parseKakao, parseMemo, parseTwitter, parseWho, templateInsert } from "../src/parse";
-import { MIMIC_GOTHIC, fileFamily, fontCss, readThemeFile, scopeCss, themeLabel } from "../src/themes";
+import { MIMIC_GOTHIC, bundleParts, decodeDataUrl, decodeFontUrl, fontDataUrl, fontKind, snippetFonts, fileFamily, fontCss, mergePeople, readBundle, readThemeFile, safeName, scopeCss, themeLabel } from "../src/themes";
 
 let failed = 0;
 function check(name: string, ok: boolean, detail: unknown = "") {
@@ -390,6 +390,225 @@ function check(name: string, ok: boolean, detail: unknown = "") {
 		const man = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "../manifest.json"), "utf8"));
 		check("id·이름", man.id === "mimic-style" && man.name === "Mimic Style");
 		check("설명 문구", JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "../manifest.json"), "utf8")).description === "노트를 여러 커뮤니티/어플 스타일로 변환합니다.");
+	}
+
+	console.log("1.7.0: 날짜 칸");
+	{
+		const now = new Date(2026, 2, 9, 7, 5); // 2026-03-09 월 07:05
+		const f = (t: string) => fillTemplate(t, now, "12");
+		check("{YYYY}-{MM}-{DD}", f("{YYYY}-{MM}-{DD}") === "2026-03-09", f("{YYYY}-{MM}-{DD}"));
+		check("{YY}.{M}.{D} {요일}", f("{YY}.{M}.{D} {요일}") === "26.3.9 월요일", f("{YY}.{M}.{D} {요일}"));
+		check("{HH}:{mm} / {H}시", f("{HH}:{mm} / {H}시") === "07:05 / 7시");
+		check("옛 칸도 그대로", f("[{날짜}] {시간}") === "[2026년 3월 9일 월요일] 오전 7:05");
+		check("모르는 칸·빈 칸은 그대로", f("{이름} {} {YYYYY}") === "{이름} {} {YYYYY}");
+	}
+
+	console.log("1.7.0: 묶음 파일");
+	{
+		const all = ["kakao", "eta", "dc", "twitter", "memo"] as any;
+		const text = JSON.stringify({ type: "mimic-theme", version: 2, name: "팩", skins: {}, people: { kakao: [{ name: "민지", image: "data:image/png;base64,AQID" }, { name: "", image: "x" }], 모름: [{ name: "a" }] }, templates: { memo: "[{날짜}]" }, clocks: { kakao: "24", eta: "99" }, memoScope: ["메모장", 3] });
+		const b = readBundle(text, "팩.json", all)!;
+		check("사람만 든 파일도 읽힘 (빈 이름·모르는 탭은 버림)", !!b && b.people.kakao!.length === 1 && !("모름" in b.people), b);
+		check("든 것 목록", bundleParts(b).join() === "people,templates,clocks,memoScope", bundleParts(b));
+		check("시간 형식은 12·24만", b.clocks.kakao === "24" && !b.clocks.eta);
+		check("겉모양 없으면 테마로는 안 읽힘", readThemeFile(text, "팩.json", all, "x") === null);
+		check("든 게 없으면 null", readBundle(JSON.stringify({ type: "mimic-theme", skins: {} }), "a.json", all) === null);
+		const d = decodeDataUrl("data:image/jpeg;base64,AQID")!;
+		check("그림 주소 풀기", d.ext === "jpg" && Array.from(d.bytes).join() === "1,2,3" && decodeDataUrl("data:text/html;base64,AA") === null);
+		check("사람 합치기: 같은 이름 바꿈, @ 무시", JSON.stringify(mergePeople([{ name: "@yupi", image: "a", color: "" }, { name: "b", image: "", color: "" }], [{ name: "yupi", image: "z", color: "" }, { name: "새", image: "", color: "" }]).map((p) => p.name + p.image)) === '["yupiz","b","새"]');
+		check("파일 이름 정리", safeName('민지/:*?"<>|', "x") === "민지" && safeName("  ", "사진") === "사진");
+	}
+
+	console.log("1.7.0: 사진 폴더·가져오기");
+	{
+		const app = fakeApp([["사진/프로필/민지.png", new Uint8Array([1, 2, 3])], "사진/프로필/유피.jpg", "딴데/곰.png", "사진/프로필/메모.md"]);
+		const pl: any = new (Mimic as any)(app);
+		await pl.onload();
+		const s = pl.settings;
+		s.skins.kakao.people = [{ name: "민지", image: "민지", color: "" }, { name: "곰", image: "곰.png", color: "" }, { name: "유피", image: "유피.jpg", color: "" }];
+		check("폴더 안 정했으면 지금처럼 볼트 전체에서", pl.avatarUrl("kakao", "곰", "") === "app://vault/딴데/곰.png");
+		s.imageFolder = "사진/프로필/";
+		check("폴더 정하면 이름만으로", pl.avatarUrl("kakao", "민지", "") === "app://vault/사진/프로필/민지.png" && pl.avatarUrl("kakao", "유피", "") === "app://vault/사진/프로필/유피.jpg");
+		check("폴더에 없으면 볼트 전체에서", pl.avatarUrl("kakao", "곰", "") === "app://vault/딴데/곰.png");
+		check("경로 그대로도 됨", pl.imageFile("딴데/곰.png")?.path === "딴데/곰.png");
+		const r = await pl.saveImage("새 사람", "PNG", new Uint8Array([9, 9]));
+		check("가져온 사진: 사진 폴더에 정한 이름으로, 칸엔 이름만", r.path === "사진/프로필/새 사람.png" && r.value === "새 사람" && pl.imageFile("새 사람")?.path === r.path, r);
+		const r2 = await pl.saveImage("민지", "png", new Uint8Array([1, 2, 3]));
+		check("내용까지 같으면 있는 파일 씀", r2.path === "사진/프로필/민지.png" && app.files.length === 5, r2);
+		const r3 = await pl.saveImage("민지", "jpg", new Uint8Array([4]));
+		check("이름이 겹치면 번호", r3.path === "사진/프로필/민지 2.jpg" && r3.value === "민지 2", r3);
+		s.imageFolder = "";
+		const r4 = await pl.saveImage("기본.png", "png", new Uint8Array([5]));
+		check("폴더 안 정했으면 mimic-images, 칸엔 경로", r4.path === "mimic-images/기본.png" && r4.value === "mimic-images/기본.png", r4);
+		s.imageFolder = "사진/프로필";
+
+		console.log("1.7.0: 테마 속 사람·묶음 내보내기·가져오기");
+		s.skins.kakao.people = [{ name: "민지", image: "민지", color: "" }];
+		const t = pl.saveTheme("kakao", "특별", true);
+		check("테마에 사람도 저장", t.people?.kakao?.[0]?.name === "민지");
+		s.skins.kakao.people = [{ name: "나연", image: "", color: "" }];
+		pl.applyTheme("kakao", t.id);
+		check("테마 고르면 사람 목록에 더해짐", s.skins.kakao.people.map((p: any) => p.name).join() === "나연,민지");
+		pl.saveTheme("kakao", "특별", false);
+		check("사람 빼고 다시 저장하면 테마에서 빠짐", !t.people);
+		s.skins.kakao.template = "[{YYYY}.{MM}.{DD}]";
+		s.skins.kakao.clock = "24";
+		s.memoScope = ["메모장"];
+		const path = await pl.exportBundle("묶음", ["kakao", "memo"], ["people", "templates", "clocks", "memoScope"]);
+		const out = JSON.parse(app.files.find((f: any) => f.path === path).data);
+		check("겉모양 빼고 고른 것만", !Object.keys(out.skins).length && out.people.kakao.length === 2 && out.templates.kakao === "[{YYYY}.{MM}.{DD}]" && out.clocks.kakao === "24" && out.memoScope[0] === "메모장", out);
+		check("사람 사진은 그림째, 못 찾은 사진은 비움", out.people.kakao.find((p: any) => p.name === "민지").image === "data:image/png;base64,AQID" && out.people.kakao.find((p: any) => p.name === "나연").image === "");
+
+		const app2 = fakeApp([]);
+		const other: any = new (Mimic as any)(app2);
+		await other.onload();
+		other.settings.imageFolder = "프사";
+		const b = other.readBundleText(JSON.stringify(out), "묶음.json");
+		const res = await other.importBundle(b, "묶음.json", ["people", "clocks"]);
+		const o = other.settings;
+		check("고른 것만 들어옴 (틀·적용할 곳은 안 들어옴)", o.skins.kakao.clock === "24" && o.skins.kakao.template === "" && o.memoScope.length === 0);
+		check("사람만 가져오면 바로 목록에, 그림은 사진 폴더에 파일로", res.people === 2 && o.skins.kakao.people.find((p: any) => p.name === "민지").image === "민지" && app2.files.some((f: any) => f.path === "프사/민지.png") && other.avatarUrl("kakao", "민지", "") === "app://vault/프사/민지.png", o.skins.kakao.people);
+		await other.importBundle(b, "묶음.json", ["people"]);
+		check("다시 가져와도 사진 안 늘어남", app2.files.filter((f: any) => f.path.startsWith("프사/")).length === 1);
+
+		const withLook = JSON.stringify({ ...out, skins: { kakao: { mode: "dark" } } });
+		const b2 = other.readBundleText(withLook, "특별팩.json");
+		const r5 = await other.importBundle(b2, "특별팩.json", ["looks", "people"]);
+		check("겉모양과 함께면 사람은 테마에 붙음", !!r5.theme && r5.theme.people.kakao.length === 2 && o.skins.kakao.theme !== r5.theme.id);
+		o.skins.kakao.people = [];
+		other.applyTheme("kakao", r5.theme.id);
+		check("그 테마 고르면 사람 들어옴", o.skins.kakao.people.length === 2 && o.skins.kakao.look.mode === "dark");
+		const r6 = await other.importBundle(b2, "특별팩.json", ["looks"]);
+		check("사람 끄고 다시 가져오면 테마에서 사람 빠짐", r6.theme.id === r5.theme.id && !r6.theme.people);
+		const saved = JSON.parse(JSON.stringify(o));
+		const again: any = new (Mimic as any)(fakeApp([]));
+		again.data = saved;
+		await again.onload();
+		check("사진 폴더·테마 속 사람도 저장했다 다시 읽힘", again.settings.imageFolder === "프사" && JSON.stringify(again.settings) === JSON.stringify(o));
+	}
+
+	console.log("1.7.0: 설정 화면");
+	{
+		const pl: any = new (Mimic as any)(fakeApp([]));
+		await pl.onload();
+		const tab: any = new (Mimic as any).SettingTabForTest(pl.app, pl);
+		pl.settings.tab = "all";
+		tab.display();
+		let rs = drawn.splice(0);
+		const folder = rs.find((r: any) => r.name === "사진 폴더");
+		check("전체 탭에 사진 폴더 칸", !!folder && folder.parts[0].kind === "text");
+		await folder.parts[0].change("/사진/");
+		check("앞뒤 / 정리해서 저장", pl.settings.imageFolder === "사진");
+		const hide = rs.find((r: any) => r.name === "탐색기에서 테마 폴더 숨기기");
+		check("테마 폴더 숨기기: 처음엔 켜짐", !!hide && hide.parts[0].value === true && pl.settings.hideThemeFolder === true);
+		await hide.parts[0].change(false);
+		check("끄면 저장됨", pl.settings.hideThemeFolder === false && pl.data.hideThemeFolder === false);
+		check("숨기기 CSS: 그 폴더 줄만, 따옴표 걸러냄", explorerHideCss("mimic-themes").includes('.nav-folder-title[data-path="mimic-themes"]') && explorerHideCss('an"b\\c').includes('data-path="anbc"'));
+		pl.settings.tab = "kakao";
+		pl.settings.skins.kakao.people = [{ name: "민지", image: "", color: "" }];
+		tab.display();
+		rs = drawn.splice(0);
+		const btn = (r: any) => r?.parts.some((p: any) => p.kind === "extra" && p.click);
+		check("기본 프로필 사진·사람 줄에 가져오기 버튼", btn(rs.find((r: any) => r.name === "기본 프로필 사진")) && rs.filter((r: any) => r.parts.filter((p: any) => p.kind === "extra").length >= 2).length >= 2);
+		check("틀 설명에 새 칸", rs.find((r: any) => r.name === "내 틀").desc.includes("{YYYY}"));
+		const save = rs.find((r: any) => r.name === "테마").parts.find((p: any) => p.kind === "extra");
+		save.click();
+		const m: any = opened.pop();
+		const ms = drawn.splice(0);
+		check("테마 저장 창에 사람 함께 저장 칸", m?.titleEl.text === "테마 저장" && ms.some((r: any) => r.name === "사람 목록도 함께 저장"));
+	}
+
+	console.log("1.7.0: 글꼴 담기·스니펫");
+	{
+		const ttf = new Uint8Array([0, 1, 0, 0, 9, 9, 9]);
+		const woff2 = new Uint8Array([0x77, 0x4f, 0x46, 0x32, 1, 2]);
+		const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
+		check("글꼴 종류 알아보기", fontKind(ttf) === "ttf" && fontKind(woff2) === "woff2" && fontKind(new Uint8Array([1, 2, 3, 4])) === null);
+		check("글꼴 주소 만들고 풀기", fontDataUrl(ttf) === `data:font/ttf;base64,${b64(ttf)}` && decodeFontUrl(fontDataUrl(ttf)!)!.ext === "ttf");
+		check("글꼴인 척하는 주소는 안 풀림", decodeFontUrl(`data:font/ttf;base64,${b64(new Uint8Array([1, 2, 3, 4]))}`) === null && fontDataUrl(new Uint8Array([1, 2])) === null);
+		const css = `/* 색 바꾸기 */
+body { --text-normal: red; }
+@font-face { font-family: "손글씨"; font-weight: 700; src: url("data:font/woff2;base64,${b64(woff2)}") format("woff2"); }
+@font-face { font-family: "손글씨"; src: url(data:application/font-woff2;charset=utf-8;base64,${b64(woff2)}) format("woff2"); }
+@font-face { font-family: '웹글꼴'; src: url(https://example.com/a.woff2); }
+@font-face { font-family: 가짜; src: url(data:font/ttf;base64,${b64(new Uint8Array([1, 2, 3, 4]))}); }
+/* @font-face { font-family: 주석; src: url(data:font/ttf;base64,${b64(ttf)}); } */`;
+		const fs = snippetFonts(css, "글꼴.css");
+		check("스니펫: 글꼴만 골라냄 (주석·가짜 데이터·글꼴 아닌 규칙 빼고)", fs.map((f) => f.family).join() === "손글씨,웹글꼴", fs);
+		check("스니펫: 보통 굵기 먼저, 이상한 mime도 앞머리로 확인", fs[0].data === `data:font/woff2;base64,${b64(woff2)}` && fs[0].file === "글꼴.css");
+		check("스니펫: 인터넷 글꼴은 담을 수 없음 표시", fs[1].data === null && fs[1].remote);
+		check("글꼴 없는 스니펫은 빈 목록", snippetFonts("body { color: red; } .x::before { content: '@font-face'; }", "a.css").length === 0);
+
+		const app = fakeApp([["fonts/나눔.ttf", ttf], [".obsidian/snippets/글꼴.css", css], [".obsidian/snippets/색.css", "body{color:red}"]]);
+		const pl: any = new (Mimic as any)(app);
+		await pl.onload();
+		const s = pl.settings;
+		const list = await pl.loadSnippetFonts();
+		check("스니펫 폴더 읽기", list.map((f: any) => f.family).join() === "손글씨,웹글꼴");
+		s.skins.kakao.look.font = "file:fonts/나눔.ttf";
+		s.skins.memo.look.font = "name:손글씨";
+		s.skins.dc.look.font = "name:웹글꼴";
+		const r = await pl.buildBundle("글꼴팩", ["kakao", "memo", "dc"], ["looks", "fonts"]);
+		check("볼트 글꼴·스니펫 글꼴 담김", r.bundle.fonts["file:fonts/나눔.ttf"]?.name === "나눔" && r.bundle.fonts["name:손글씨"]?.data === fs[0].data);
+		check("못 담은 글꼴은 알려줌", r.missing.join() === "웹글꼴", r.missing);
+		const r2 = await pl.buildBundle("글꼴팩", ["kakao"], ["looks"]);
+		check("글꼴 파일 안 고르면 안 담음", !Object.keys(r2.bundle.fonts).length);
+
+		const app2 = fakeApp([]);
+		const other: any = new (Mimic as any)(app2);
+		await other.onload();
+		const b = other.readBundleText(require("../src/themes").bundleText(r.bundle), "글꼴팩.json");
+		check("담긴 글꼴 읽힘 (안 쓰는 글꼴은 버림)", Object.keys(b.fonts).sort().join() === "file:fonts/나눔.ttf,name:손글씨" && bundleParts(b).includes("fonts"));
+		const res = await other.importBundle(b, "글꼴팩.json", ["looks", "fonts"]);
+		check("가져오면 fonts 폴더에 풀고 테마가 그 파일을 씀", res.fonts === 2 && res.theme.skins.kakao.font === "file:fonts/나눔.ttf" && res.theme.skins.memo.font === "file:fonts/손글씨.woff2" && app2.files.some((f: any) => f.path === "fonts/손글씨.woff2"), res.theme.skins);
+		check("못 담은 글꼴은 이름 그대로", res.theme.skins.dc.font === "name:웹글꼴");
+		const res2 = await other.importBundle(b, "글꼴팩2.json", ["looks"]);
+		check("글꼴 끄고 가져오면 안 풂", res2.fonts === 0 && res2.theme.skins.memo.font === "name:손글씨" && app2.files.length === 2);
+
+		console.log("1.7.0: 공유하기");
+		(Platform as any).isDesktopApp = false;
+		const copied: string[] = [];
+		const navDesc = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+		Object.defineProperty(globalThis, "navigator", { value: { clipboard: { writeText: async (t: string) => { copied.push(t); } } }, configurable: true });
+		const sh = await pl.shareBundle(r.bundle);
+		check("공유 창 없는 폰: 볼트에 저장 + 글꼴 뺀 내용 복사", sh.how === "saved" && sh.copied && sh.path === "mimic-themes/글꼴팩.json" && !JSON.parse(copied[0]).fonts && JSON.parse(copied[0]).skins.kakao.font === "file:fonts/나눔.ttf", sh);
+		check("복사한 내용은 붙여넣기로 다시 읽힘", !!pl.readBundleText(copied[0], "붙여넣기"));
+		let sharedFile: any = null;
+		Object.defineProperty(globalThis, "navigator", { value: { canShare: () => true, share: async (d: any) => { sharedFile = d.files[0]; } }, configurable: true });
+		const sh2 = await pl.shareBundle(r.bundle);
+		check("공유 창이 있으면 파일로 공유", sh2.how === "shared" && sharedFile?.name === "글꼴팩.json");
+		Object.defineProperty(globalThis, "navigator", { value: { share: async () => { const e = new Error("x"); e.name = "AbortError"; throw e; } }, configurable: true });
+		check("공유 창 닫으면 아무것도 안 함", (await pl.shareBundle(r.bundle)).how === "cancelled");
+		if (navDesc) Object.defineProperty(globalThis, "navigator", navDesc);
+		(Platform as any).isDesktopApp = true;
+
+		console.log("1.7.0: 글꼴 폴더 옵션");
+		pl.settings.tab = "all";
+		const tab: any = new (Mimic as any).SettingTabForTest(pl.app, pl);
+		tab.display();
+		let rs = drawn.splice(0);
+		const hideF = rs.find((r: any) => r.name === "탐색기에서 글꼴 폴더 숨기기");
+		check("글꼴 폴더 숨기기: 처음엔 꺼짐", !!hideF && hideF.parts[0].value === false);
+		await hideF.parts[0].change(true);
+		check("켜면 저장됨", pl.settings.hideFontFolder === true && pl.data.hideFontFolder === true);
+		const fontRow = rs.find((r: any) => r.name === "글꼴");
+		check("fonts 폴더 있으면 만들기 버튼 없음", !fontRow.parts.some((p: any) => p.kind === "extra" && p.click && fontRow.desc.includes("만들고")));
+		check("글꼴 목록에 스니펫 글꼴", fontRow.parts[0].options.some((o: any) => o[0] === "name:손글씨" && o[1].includes("스니펫")));
+		const empty: any = new (Mimic as any)(fakeApp([]));
+		await empty.onload();
+		empty.settings.tab = "kakao";
+		await new Promise((r) => setTimeout(r, 0)); // 앞 화면이 스니펫을 읽고 다시 그리는 것까지 끝내기
+		drawn.splice(0);
+		const tab2: any = new (Mimic as any).SettingTabForTest(empty.app, empty);
+		tab2.display();
+		rs = drawn.splice(0);
+		const fr = rs.find((r: any) => r.name === "글꼴");
+		const mk = fr.parts.find((p: any) => p.kind === "extra");
+		check("fonts 폴더 없으면 설명과 만들기 버튼", fr.desc.includes("만들고") && !!mk);
+		notices.length = 0;
+		await mk.click();
+		check("누르면 폴더 생김", !!empty.app.vault.getAbstractFileByPath("fonts") && notices.some((n) => n.includes("만들었습니다")));
+		drawn.splice(0);
 	}
 
 	console.log(failed ? `\n실패 ${failed}개` : "\n전부 통과");

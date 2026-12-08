@@ -340,8 +340,26 @@ export function formatTime(d: Date, clock: Clock): string {
 	return `${h < 12 ? "오전" : "오후"} ${h % 12 === 0 ? 12 : h % 12}:${m}`;
 }
 
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** 틀에 쓸 수 있는 칸. {날짜}·{시간}은 통째로, 나머지는 하나씩 */
+export const TEMPLATE_TOKENS: Record<string, (d: Date, clock: Clock) => string> = {
+	날짜: (d) => formatDate(d),
+	시간: (d, c) => formatTime(d, c),
+	요일: (d) => DAYS[d.getDay()],
+	YYYY: (d) => String(d.getFullYear()),
+	YY: (d) => String(d.getFullYear()).slice(-2),
+	MM: (d) => pad(d.getMonth() + 1),
+	M: (d) => String(d.getMonth() + 1),
+	DD: (d) => pad(d.getDate()),
+	D: (d) => String(d.getDate()),
+	HH: (d) => pad(d.getHours()),
+	H: (d) => String(d.getHours()),
+	mm: (d) => pad(d.getMinutes()),
+};
+
 export function fillTemplate(t: string, now: Date, clock: Clock): string {
-	return t.split("{날짜}").join(formatDate(now)).split("{시간}").join(formatTime(now, clock));
+	return t.replace(/\{([^{}\s]{1,4})\}/g, (all, key: string) => (key in TEMPLATE_TOKENS ? TEMPLATE_TOKENS[key](now, clock) : all));
 }
 
 /** 틀 넣기에 쓸 글자 (코드블록 형식은 울타리까지, 메모장은 그대로) */

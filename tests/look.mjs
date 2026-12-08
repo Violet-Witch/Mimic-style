@@ -8,7 +8,7 @@ import { chromium } from "playwright";
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const js = path.join(dir, ".look.js");
-execFileSync("esbuild", [path.join(dir, "look-page.ts"), "--bundle", "--format=iife", `--outfile=${js}`, "--log-level=error"]);
+execFileSync(process.execPath, [path.join(dir, "..", "node_modules", "esbuild", "bin", "esbuild"), path.join(dir, "look-page.ts"), "--bundle", "--format=iife", `--outfile=${js}`, "--log-level=error"]);
 const css = readFileSync(path.join(dir, "..", "styles.css"), "utf8");
 const html = `<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#888;font-family:sans-serif}
 #out{display:grid;grid-template-columns:repeat(2,400px);gap:16px;padding:16px}${css}</style>
@@ -43,6 +43,7 @@ check("디씨: 추천·비추 칸, 조회는 위에", (await q("#out .mimic-dc-v
 check("디씨: 전체 댓글 수", (await q("#out .mimic-dc-comments-head")).join() === "전체 댓글 3개");
 check("트위터: 인용 상자", (await q("#out .mimic-tw-quote-body")).join() === "오늘의 학식: 수제 돈가스");
 check("트위터: 숫자 아이콘", (await page.$$("#out .mimic-tw-tweet.is-main .mimic-count svg")).length === 3);
+check("사람마다 CSS용 이름표", (await page.$$eval('#out .mimic-kakao-row[data-name="민지"]', (e) => e.length)) === 3 && (await page.$$eval('#out .mimic-tw-tweet[data-handle="minji"]', (e) => e.length)) === 1);
 check("트위터: 답글 사진", (await page.$$("#out .mimic-tw-tweet.is-reply .mimic-avatar img")).length === 1);
 
 const shown = (sel) => page.$eval(sel, (e) => getComputedStyle(e).display !== "none");

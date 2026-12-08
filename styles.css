@@ -437,6 +437,8 @@
 /* 체크박스 목록 (초기화 창, 적용할 곳 창) */
 .mimic-checks { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 4px; }
 .mimic-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.mimic-check-desc { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.mimic-check { flex-wrap: wrap; }
 .mimic-scope-search { width: 100%; margin-bottom: 8px; }
 .mimic-scope-list { max-height: 55vh; overflow-y: auto; }
 .mimic-scope-row { display: flex; align-items: center; gap: 4px; padding: 3px 0; }
