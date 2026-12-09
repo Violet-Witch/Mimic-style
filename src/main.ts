@@ -20,6 +20,8 @@ interface SkinSettings {
 	theme: string; // "system"·"light"·"dark" 기본색 · "custom" 사용자 설정 · 테마 파일 경로 (2.7까지는 설정 속 테마 id)
 	template: string; // 비면 기본 틀
 	clock: Clock;
+	/** 내가 직접 고른 기본 프로필 사진. 사진 없는 테마를 고르면 이걸 쓰고, 테마에서 시스템·라이트·다크로 돌아올 때도 이걸로 */
+	ownAvatar: string;
 }
 
 export interface Settings {
@@ -33,6 +35,7 @@ export interface Settings {
 	hideFontFolder: boolean; // 파일 탐색기에서 글꼴 폴더 숨기기
 	hidePeopleFolder: boolean; // 파일 탐색기에서 사람 폴더 숨기기 (파일은 그대로라 동기화됨)
 	hideImageFolder: boolean; // 파일 탐색기에서 mimic-images 폴더 숨기기 (직접 정한 사진 폴더는 안 건드림)
+	themePeople: boolean; // 테마를 고를 때 그 테마에 담긴 사람도 사람 목록에 더하기
 	/** 1.7.0까지 설정 안에 있던 사람 목록. 켤 때 사람 폴더의 '기본' 그룹으로 옮기고 비움 */
 	legacyPeople: Partial<Record<Skin, Person[]>>;
 }
@@ -53,7 +56,7 @@ export const ICON_SVG = `<g transform="scale(4.1667)" fill="none" stroke="curren
 export const THANKS = "슈크림 / 슈쥬 / 내 3번 자아 / 보라괴물";
 export const FONT_FOLDER = "fonts";
 
-const skinDefaults = (skin: Skin): SkinSettings => ({ look: defaultLook(skin), theme: "system", template: "", clock: "12" });
+const skinDefaults = (skin: Skin): SkinSettings => ({ look: defaultLook(skin), theme: "system", template: "", clock: "12", ownAvatar: "" });
 
 export const PRESETS: { id: Mode; label: string }[] = [
 	{ id: "system", label: "시스템" },
@@ -69,7 +72,7 @@ const presetOf = (l: LookValues): string => (noColors(l) ? l.mode : "custom");
 export function defaults(): Settings {
 	const skins = {} as Record<Skin, SkinSettings>;
 	for (const { id } of SKINS) skins[id] = skinDefaults(id);
-	return { tab: "kakao", skins, legacyThemes: [], memoScope: [], imageFolder: "", hideThemeFolder: true, hideFontFolder: true, hidePeopleFolder: true, hideImageFolder: true, legacyPeople: {} };
+	return { tab: "kakao", skins, legacyThemes: [], memoScope: [], imageFolder: "", hideThemeFolder: true, hideFontFolder: true, hidePeopleFolder: true, hideImageFolder: true, themePeople: true, legacyPeople: {} };
 }
 
 const people = cleanPeople;
@@ -85,6 +88,7 @@ export function loadSettings(saved: any): Settings {
 	if (typeof saved.hideFontFolder === "boolean") s.hideFontFolder = saved.hideFontFolder;
 	if (typeof saved.hidePeopleFolder === "boolean") s.hidePeopleFolder = saved.hidePeopleFolder;
 	if (typeof saved.hideImageFolder === "boolean") s.hideImageFolder = saved.hideImageFolder;
+	if (typeof saved.themePeople === "boolean") s.themePeople = saved.themePeople;
 	const keepOld = (id: Skin, list: Person[]) => { if (list.length) s.legacyPeople[id] = list; };
 	for (const { id } of SKINS) keepOld(id, people(saved.legacyPeople?.[id], id));
 	const oldThemes = Array.isArray(saved.legacyThemes) ? saved.legacyThemes : saved.themes;
@@ -113,6 +117,8 @@ export function loadSettings(saved: any): Settings {
 			if (k.theme === "") k.theme = presetOf(k.look); // 1.2.0의 '기본'
 			else if (!isPreset(k.theme) && k.theme !== "custom" && !isThemePath(k.theme) && !s.legacyThemes.some((t) => t.id === k.theme && t.skins[id])) k.theme = "custom";
 			k.template = typeof old.template === "string" ? old.template : "";
+			// 2.9까지는 따로 안 적었으니, 테마를 안 쓰는 탭이면 지금 사진을 내 사진으로
+			k.ownAvatar = typeof old.ownAvatar === "string" ? old.ownAvatar : isPreset(k.theme) || k.theme === "custom" ? k.look.avatar : "";
 			k.clock = old.clock === "24" ? "24" : "12";
 			keepOld(id, people(old.people));
 			continue;
@@ -765,7 +771,7 @@ export default class Mimic extends Plugin {
 			const t = this.themes.find((x) => x.id === k.theme);
 			if (o.gone?.includes(k.theme) && !t) k.theme = "custom";
 			else if (o.changed?.includes(k.theme) || (o.renamed && k.theme === o.renamed[1])) {
-				if (t?.skins[id]) k.look = { ...t.skins[id]! };
+				if (t?.skins[id]) k.look = this.themeLook(id, t);
 				else k.theme = "custom";
 			}
 		}
@@ -877,6 +883,7 @@ export default class Mimic extends Plugin {
 	 */
 	setLook<K extends keyof LookValues>(skin: Skin, key: K, value: LookValues[K]) {
 		const k = this.settings.skins[skin];
+		if (key === "avatar") k.ownAvatar = value as string;
 		if (k.look[key] === value) return;
 		k.look[key] = value;
 		if ((COLOR_KEYS as readonly string[]).includes(key)) {
@@ -891,10 +898,10 @@ export default class Mimic extends Plugin {
 		if (id === "custom") return;
 		if (isPreset(id)) {
 			// 시스템·라이트·다크끼리 옮길 땐 밝기만. 테마 파일이나 사용자 설정에서 오면
-			// 그 테마의 글꼴·말풍선 모양·추가 CSS를 기본으로 (기본 프로필 사진·글자 크기·배경 없음·너비·상대 프로필 보이기는 남김)
+			// 그 테마의 글꼴·말풍선 모양·추가 CSS를 기본으로, 기본 프로필 사진은 내가 고른 것으로 (글자 크기·배경 없음·너비·상대 프로필 보이기는 남김)
 			if (!isPreset(k.theme)) {
-				const { avatar, scale, transparent, width, showOthers } = k.look;
-				k.look = { ...defaultLook(skin), avatar, scale, transparent, width, showOthers };
+				const { scale, transparent, width, showOthers } = k.look;
+				k.look = { ...defaultLook(skin), avatar: k.ownAvatar, scale, transparent, width, showOthers };
 			}
 			k.look.mode = id;
 			for (const c of COLOR_KEYS) k.look[c] = "";
@@ -903,16 +910,24 @@ export default class Mimic extends Plugin {
 		}
 		const t = this.themes.find((x) => x.id === id);
 		if (!t?.skins[skin]) return;
-		k.look = { ...t.skins[skin]! };
+		k.look = this.themeLook(skin, t);
 		k.theme = id;
 		const ppl = t.people?.[skin];
-		if (ppl?.length) await this.people.merge(skin, ppl, t.name);
+		if (ppl?.length && this.settings.themePeople) await this.people.merge(skin, ppl, t.name);
+	}
+
+	/** 테마의 그 탭 모양. 테마에 기본 프로필 사진이 없으면 내가 고른 사진을 씀 */
+	private themeLook(skin: Skin, t: Theme): LookValues {
+		const l = { ...t.skins[skin]! };
+		if (!l.avatar) l.avatar = this.settings.skins[skin].ownAvatar;
+		return l;
 	}
 
 	/** 탭 초기화: 모양·색·글꼴·추가 CSS·틀·시간 형식. 사람 목록·적용할 곳·테마 파일은 남김 */
 	resetSkin(skin: Skin) {
 		const k = this.settings.skins[skin];
 		k.look = defaultLook(skin);
+		k.ownAvatar = "";
 		k.theme = "system";
 		k.template = "";
 		k.clock = "12";
@@ -1482,6 +1497,13 @@ class MimicSettingTab extends PluginSettingTab {
 			.setDesc(`파일 탐색기에서 ${IMAGE_FALLBACK_FOLDER} 폴더를 감춥니다. 사진 폴더를 정하지 않았을 때 가져온 사진이 들어가는 곳입니다. 직접 정한 사진 폴더는 그대로 보입니다.`)
 			.addToggle((t) => t.setValue(pl.settings.hideImageFolder).onChange(async (v) => {
 				pl.settings.hideImageFolder = v;
+				await this.save();
+			}));
+		new Setting(el)
+			.setName("테마를 고를 때 담긴 사람도 더하기")
+			.setDesc("사람이 담긴 테마를 고르면 그 사람들이 테마 이름의 그룹으로 사람 목록에 더해집니다. 끄면 겉모양만 바뀝니다.")
+			.addToggle((t) => t.setValue(pl.settings.themePeople).onChange(async (v) => {
+				pl.settings.themePeople = v;
 				await this.save();
 			}));
 

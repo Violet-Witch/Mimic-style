@@ -259,13 +259,14 @@ function put(pl: any, skin: string, list: any[]) {
 		await pl.applyTheme("kakao", t.id);
 		check("고르면 그 모양으로", s.skins.kakao.look.mine === "#00ffaa" && s.skins.kakao.theme === t.id);
 		s.skins.kakao.look.css = ".theme{}";
-		s.skins.kakao.look.avatar = "사진/기본.png";
+		s.skins.kakao.look.avatar = "테마/사진.png";
+		s.skins.kakao.ownAvatar = "사진/기본.png";
 		s.skins.kakao.look.transparent = true;
 		s.skins.kakao.look.width = "full";
 		s.skins.kakao.look.showOthers = true;
 		await pl.applyTheme("kakao", "dark");
 		check("테마에서 다크를 고르면 그 테마 모양(CSS 등)은 걷어 내고 다크", s.skins.kakao.look.mine === "" && s.skins.kakao.look.css === "" && s.skins.kakao.look.mode === "dark" && s.skins.kakao.theme === "dark");
-		check("테마를 걷어 내도 기본 프로필 사진·배경 없음·너비·상대 프로필 보이기는 남음", s.skins.kakao.look.avatar === "사진/기본.png" && s.skins.kakao.look.transparent && s.skins.kakao.look.width === "full" && s.skins.kakao.look.showOthers);
+		check("테마를 걷어 내면 기본 프로필 사진은 내가 고른 것으로, 배경 없음·너비·상대 프로필 보이기는 남음", s.skins.kakao.look.avatar === "사진/기본.png" && s.skins.kakao.look.transparent && s.skins.kakao.look.width === "full" && s.skins.kakao.look.showOthers);
 		s.skins.kakao.look.transparent = false;
 		s.skins.kakao.look.width = "";
 		s.skins.kakao.look.showOthers = false;
@@ -286,6 +287,15 @@ function put(pl: any, skin: string, list: any[]) {
 		await pl.applyTheme("kakao", t.id);
 		pl.setLook("kakao", "mine", "");
 		check("테마 쓰다 색 되돌려도 사용자 설정", s.skins.kakao.theme === "custom");
+		await pl.applyTheme("kakao", "system");
+		pl.setLook("kakao", "avatar", "사진/내사진.png");
+		check("기본 프로필 사진을 고르면 내 사진으로 기억", s.skins.kakao.ownAvatar === "사진/내사진.png");
+		await pl.applyTheme("kakao", t.id);
+		check("사진 없는 테마를 골라도 내 사진은 그대로", s.skins.kakao.look.avatar === "사진/내사진.png" && s.skins.kakao.theme === t.id);
+		await pl.applyTheme("kakao", "light");
+		check("테마에서 라이트로 돌아와도 내 사진", s.skins.kakao.look.avatar === "사진/내사진.png");
+		pl.resetSkin("kakao");
+		check("초기화하면 내 사진도 지움", s.skins.kakao.ownAvatar === "" && s.skins.kakao.look.avatar === "");
 
 		s.skins.memo.template = "내 틀";
 		s.skins.memo.clock = "24";
@@ -578,6 +588,10 @@ function put(pl: any, skin: string, list: any[]) {
 		const t = await pl.saveTheme("kakao", "특별", true);
 		check("테마에 사람도 저장", t.people?.kakao?.[0]?.name === "민지");
 		put(pl, "kakao", [{ name: "나연", image: "", color: "" }]);
+		pl.settings.themePeople = false;
+		await pl.applyTheme("kakao", t.id);
+		check("담긴 사람 더하기를 끄면 겉모양만", pl.people.list("kakao").map((p: any) => p.name).join() === "나연" && !pl.people.group("특별"));
+		pl.settings.themePeople = true;
 		await pl.applyTheme("kakao", t.id);
 		check("테마 고르면 사람 목록에 더해짐 (없던 사람은 테마 이름 그룹으로)", pl.people.list("kakao").map((p: any) => p.name).join() === "나연,민지" && pl.people.group("특별")?.people.kakao[0].name === "민지", pl.people.groups);
 		const t2 = await pl.saveTheme("kakao", "특별", false);
