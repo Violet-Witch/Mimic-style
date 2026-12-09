@@ -61,6 +61,7 @@ const comp = (row: any, kind: string) => {
 		if (k === "setValue") return (v: any) => { t.value = v; return self; };
 		if (k === "onChange") return (f: any) => { t.change = f; return self; };
 		if (k === "onClick") return (f: any) => { t.click = f; return self; };
+		if (k === "setButtonText") return (v: string) => { t.text = v; return self; };
 		if (k === "inputEl") return { focus() {} };
 		return () => self;
 	} });

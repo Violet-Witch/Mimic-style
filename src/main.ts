@@ -1301,7 +1301,15 @@ class MimicSettingTab extends PluginSettingTab {
 				: "이름과 사진을 짝지어 둡니다.")
 				+ " 사진 칸 옆 버튼으로 기기의 사진을 가져오거나, 칸에 사진을 끌어다 놓을 수 있습니다."
 				+ ` 그룹마다 볼트의 ${PEOPLE_FOLDER} 폴더에 파일로 저장되어 기기끼리 동기화됩니다. 같은 이름이 여러 그룹에 있으면 위쪽 그룹이 쓰입니다.`)
-			.setHeading();
+			.setHeading()
+			// 그룹 추가는 사람 제목 줄에 (그룹마다 있는 '이 그룹에 추가'와 붙어 보이지 않게)
+			.addButton((b) => b.setButtonText("그룹 추가").onClick(() => {
+				new NameModal(this.app, "그룹 추가", "", async (name) => {
+					const g = await store.addGroup(name);
+					this.closedGroups.delete(g.path);
+					redraw();
+				}, { desc: "작품이나 모임별로 사람을 나눠 둡니다. 예: 학교, 회사", button: "만들기" }).open();
+			}));
 		const redraw = () => this.display();
 		for (const g of store.groups) {
 			const list = (g.people[skin] ??= []);
@@ -1344,13 +1352,18 @@ class MimicSettingTab extends PluginSettingTab {
 				if (skin === "memo") {
 					row.addColorPicker((c) => c.setValue(p.color || defaultColor("memo", "other", k.look.mode)).onChange(async (v) => { p.color = v; await save(); }));
 				}
-				this.imageInput(row, p.image.startsWith("data:") ? "" : p.image, pl.imageDir() ? "민지" : "사진/민지.png", () => p.name.trim().replace(/^@/, ""), async (v) => { p.image = v; await save(); });
-				row.addExtraButton((b) => b.setIcon("trash").setTooltip("삭제").onClick(async () => {
-					list.splice(i, 1);
-					await store.save(g);
-					pl.rerender();
-					redraw();
-				}));
+				const field = this.imageInput(row, p.image.startsWith("data:") ? "" : p.image, pl.imageDir() ? "민지" : "사진/민지.png", () => p.name.trim().replace(/^@/, ""), async (v) => { p.image = v; await save(); });
+				row.addExtraButton((b) => {
+					// 사진 칸과 삭제 버튼은 한 줄에 붙여 둠 (폭이 모자라면 같이 다음 줄로)
+					const line: HTMLElement | undefined = field && (row as any).controlEl?.createDiv?.({ cls: "mimic-photo-line" });
+					if (line && field) line.append(field, (b as any).extraSettingsEl);
+					b.setIcon("trash").setTooltip("삭제").onClick(async () => {
+						list.splice(i, 1);
+						await store.save(g);
+						pl.rerender();
+						redraw();
+					});
+				});
 			});
 			new Setting(el).setClass("mimic-group-person").addButton((b) => b.setButtonText("이 그룹에 추가").onClick(async () => {
 				list.push({ name: "", image: "", color: "" });
@@ -1358,29 +1371,22 @@ class MimicSettingTab extends PluginSettingTab {
 				redraw();
 			}));
 		}
-		const add = new Setting(el);
+		// 그룹이 하나도 없을 때만: 바로 '기본' 그룹을 만들고 사람 한 명 칸을 엶
 		if (!store.groups.length) {
-			add.addButton((b) => b.setButtonText("추가").setCta().onClick(async () => {
+			new Setting(el).addButton((b) => b.setButtonText("추가").setCta().onClick(async () => {
 				const g = await store.ensureGroup(DEFAULT_GROUP);
 				(g.people[skin] ??= []).push({ name: "", image: "", color: "" });
 				await store.save(g);
 				redraw();
 			}));
 		}
-		add.addButton((b) => b.setButtonText("그룹 추가").onClick(() => {
-			new NameModal(this.app, "그룹 추가", "", async (name) => {
-				const g = await store.addGroup(name);
-				this.closedGroups.delete(g.path);
-				redraw();
-			}, { desc: "작품이나 모임별로 사람을 나눠 둡니다. 예: 학교, 회사", button: "만들기" }).open();
-		}));
 	}
 
 	/**
 	 * 사진 칸: 미리보기 + 직접 쓰기 + 가져오기 버튼(+ 되돌리기)을 한 덩어리로 붙여 둠.
 	 * 끌어다 놓기도 됨 (기기 파일은 이름을 물어서 사진 폴더에 저장)
 	 */
-	private imageInput(row: Setting, value: string, placeholder: string, hint: () => string, set: (v: string) => Promise<void>, reset?: () => Promise<void>) {
+	private imageInput(row: Setting, value: string, placeholder: string, hint: () => string, set: (v: string) => Promise<void>, reset?: () => Promise<void>): HTMLElement | undefined {
 		let text: TextComponent | null = null;
 		const field: HTMLElement | undefined = (row as any).controlEl?.createDiv?.({ cls: "mimic-image-field" });
 		const thumb: HTMLElement | undefined = field?.createDiv({ cls: "mimic-image-thumb" });
@@ -1438,6 +1444,7 @@ class MimicSettingTab extends PluginSettingTab {
 				b.setIcon("rotate-ccw").setTooltip("되돌리기").onClick(() => void reset());
 			});
 		}
+		return field;
 	}
 
 	/** 기기에서 고른 그림: 이름을 물어서 사진 폴더에 저장하고 칸을 채움 */

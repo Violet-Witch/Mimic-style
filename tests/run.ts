@@ -600,8 +600,10 @@ function put(pl: any, skin: string, list: any[]) {
 		tab.display();
 		const rs = drawn.splice(0);
 		const after = rs.slice(rs.findIndex((r: any) => r.name === "프로필 사진" && r.heading));
-		const addBtn = after.flatMap((r: any) => r.parts).find((p: any) => p.kind === "button" && p.click);
+		const buttons = after.flatMap((r: any) => r.parts).filter((p: any) => p.kind === "button" && p.click);
+		const addBtn = buttons.find((p: any) => p.text === "추가");
 		check("그룹이 없을 때 추가 버튼", !!addBtn);
+		check("그룹 추가 버튼은 사람 제목 줄에", rs.find((r: any) => r.name === "프로필 사진" && r.heading)?.parts.some((p: any) => p.text === "그룹 추가"));
 		await addBtn.click();
 		drawn.splice(0);
 		check("누르면 '기본' 그룹 파일이 생기고 빈 사람 한 줄", pl.people.groups[0]?.name === "기본" && pl.people.groups[0].people.twitter.length === 1 && app.files.some((x: any) => x.path === "mimic-people/기본.json"));

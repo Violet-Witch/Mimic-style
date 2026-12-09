@@ -450,26 +450,38 @@
 .mimic-group-person { padding-left: 1.5em; }
 
 /* 설정: 사진 칸 (미리보기·경로·가져오기·되돌리기를 칸 하나처럼 붙임) */
+/* 폭이 모자라면 칸이 다음 줄로 내려가고, 칸 안의 글자는 칸 밖으로 안 넘침 */
+.mimic-group-person .setting-item-control { flex-wrap: wrap; min-width: 0; }
+.mimic-group-person .setting-item-info:empty { display: none; }
+.mimic-photo-line { display: flex; align-items: center; gap: var(--size-4-2, 8px); flex: 1 1 14em; min-width: 0; max-width: 100%; }
 .mimic-image-field {
 	display: flex;
 	align-items: center;
 	gap: 2px;
-	min-width: 0;
+	flex: 1 1 13em;
+	min-width: 9em;
+	max-width: 100%;
+	overflow: hidden;
 	padding: 2px 4px 2px 6px;
 	border: var(--input-border-width, 1px) solid var(--background-modifier-border);
 	border-radius: var(--input-radius, 6px);
 	background: var(--background-modifier-form-field);
+	box-sizing: border-box;
 }
 .mimic-image-field:focus-within { border-color: var(--interactive-accent); }
 .mimic-image-field input[type="text"] {
-	flex: 1 1 auto;
-	min-width: 6em;
+	flex: 1 1 0;
+	width: 0 !important;
+	min-width: 0 !important;
+	max-width: none !important;
+	margin: 0 !important;
 	border: none !important;
 	box-shadow: none !important;
 	background: transparent !important;
-	padding-left: 4px;
+	padding: 0 4px !important;
+	text-overflow: ellipsis;
 }
-.mimic-image-field .clickable-icon { flex: none; margin: 0; }
+.mimic-image-field .clickable-icon { flex: none; margin: 0 !important; }
 .mimic-image-thumb {
 	flex: none;
 	width: 24px;
