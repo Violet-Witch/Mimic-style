@@ -1036,7 +1036,7 @@ class MimicSettingTab extends PluginSettingTab {
 		const sameW = ws.every((v) => v === ws[0]);
 		new Setting(el)
 			.setName("너비")
-			.setDesc("짤이 넓어질 수 있는 최대 너비입니다. 노트 폭보다 넓어지지는 않습니다.")
+			.setDesc("짤이 넓어질 수 있는 최대 너비입니다.")
 			.addDropdown((d) => {
 				for (const w of WIDTHS) d.addOption(w, w === "" ? "기본 (400px)" : w === "full" ? "꽉 차게" : `${w}px`);
 				if (!sameW) d.addOption("@mixed", "탭마다 다름");
@@ -1049,7 +1049,7 @@ class MimicSettingTab extends PluginSettingTab {
 		const sameS = ss.every((v) => v === ss[0]);
 		new Setting(el)
 			.setName("배율")
-			.setDesc("글자·사진·여백이 같은 비율로 커지거나 작아집니다. 배율을 올리면 너비도 같이 넓어집니다.")
+			.setDesc("글자·사진·여백을 같은 비율로 키우거나 줄입니다.")
 			.addDropdown((d) => {
 				for (const n of SCALES) d.addOption(String(n), n === 100 ? "100% (기본)" : `${n}%`);
 				if (!sameS) d.addOption("@mixed", "탭마다 다름");
@@ -1089,7 +1089,7 @@ class MimicSettingTab extends PluginSettingTab {
 					pl.saveTheme(skin, name, withPeople);
 					await this.save();
 					this.display();
-				}, canPeople ? { toggle: "사람 목록도 함께 저장", toggleDesc: "이 테마를 고르면 담아 둔 사람들이 테마 이름의 그룹으로 더해집니다. 이미 있는 이름은 그 자리에서 바뀝니다.", toggleValue: !!cur?.people?.[skin] } : {}).open();
+				}, canPeople ? { toggle: "사람 목록도 함께 저장", toggleDesc: "이 테마를 고르면 담아 둔 사람들이 테마 이름의 그룹으로 더해집니다.", toggleValue: !!cur?.people?.[skin] } : {}).open();
 			}));
 			const t = pl.settings.themes.find((x) => x.id === k.theme);
 			if (t) {
@@ -1101,7 +1101,7 @@ class MimicSettingTab extends PluginSettingTab {
 			}
 		}
 		const buttons = new Setting(el)
-			.setDesc(`가져오기는 볼트 안이나 기기의 .json 파일을 고릅니다. 내보내기는 ${THEME_FOLDER} 폴더에 저장합니다. 겉모양·사람 목록·틀 같은 것을 골라 담을 수 있습니다.`)
+			.setDesc(`가져오기는 .json 파일을 고르고, 내보내기는 ${THEME_FOLDER} 폴더에 저장합니다.`)
 			.addButton((b) => b.setButtonText("가져오기").onClick(() => new ImportModal(this.app, pl, () => this.display()).open()))
 			.addButton((b) => b.setButtonText("내보내기").onClick(() => new ExportModal(this.app, pl, skins.length === 1 ? skins[0] : null).open()));
 		if (skins.length > 1) {
@@ -1116,14 +1116,14 @@ class MimicSettingTab extends PluginSettingTab {
 	private allTab(el: HTMLElement) {
 		const pl = this.plugin;
 		const all = SKINS.map((x) => x.id);
-		el.createEl("p", { cls: "setting-item-description", text: "여기서 바꾸면 다섯 탭이 모두 같은 값으로 바뀝니다. 그 뒤에 탭마다 따로 바꿀 수 있습니다." });
+		el.createEl("p", { cls: "setting-item-description", text: "여기서 바꾸면 다섯 탭이 모두 바뀝니다. 자세한 설명은 사용법 노트에 있습니다." });
 		this.themeSetting(el, all);
 
 		const folder = new Setting(el).setName("사진 폴더");
 		const folderState = () => {
 			const d = pl.imageDir();
-			if (!d) return `정해 두면 사진 칸에 파일 이름만 써도(확장자 없이도) 이 폴더에서 먼저 찾습니다. 비워 두면 볼트 전체에서 찾고, 가져온 사진은 ${IMAGE_FALLBACK_FOLDER} 폴더에 넣습니다.`;
-			return pl.app.vault.getAbstractFileByPath(d) ? "사진 칸에 파일 이름만 써도 이 폴더에서 먼저 찾고, 없으면 볼트 전체에서 찾습니다. 가져온 사진도 여기에 넣습니다." : "아직 없는 폴더입니다. 사진을 가져오면 만들어집니다.";
+			if (!d) return "정해 두면 사진 칸에 파일 이름만 써도 됩니다.";
+			return pl.app.vault.getAbstractFileByPath(d) ? "사진 칸에 파일 이름만 써도 이 폴더에서 찾습니다." : "아직 없는 폴더입니다. 사진을 가져오면 만들어집니다.";
 		};
 		folder.setDesc(folderState());
 		folder.addText((t) => t.setPlaceholder("예: 사진/프로필").setValue(pl.settings.imageFolder).onChange(async (v) => {
@@ -1134,21 +1134,21 @@ class MimicSettingTab extends PluginSettingTab {
 
 		new Setting(el)
 			.setName("탐색기에서 테마 폴더 숨기기")
-			.setDesc(`파일 탐색기에서 ${THEME_FOLDER} 폴더를 안 보이게 합니다. 폴더와 파일은 그대로 있어서 동기화·가져오기·내보내기는 똑같이 됩니다.`)
+			.setDesc(`파일 탐색기에서 ${THEME_FOLDER} 폴더를 감춥니다. 파일은 그대로 있습니다.`)
 			.addToggle((t) => t.setValue(pl.settings.hideThemeFolder).onChange(async (v) => {
 				pl.settings.hideThemeFolder = v;
 				await this.save();
 			}));
 		new Setting(el)
 			.setName("탐색기에서 글꼴 폴더 숨기기")
-			.setDesc(`파일 탐색기에서 ${FONT_FOLDER} 폴더를 안 보이게 합니다. 글꼴 목록에는 그대로 나옵니다.`)
+			.setDesc(`파일 탐색기에서 ${FONT_FOLDER} 폴더를 감춥니다. 파일은 그대로 있습니다.`)
 			.addToggle((t) => t.setValue(pl.settings.hideFontFolder).onChange(async (v) => {
 				pl.settings.hideFontFolder = v;
 				await this.save();
 			}));
 		new Setting(el)
 			.setName("탐색기에서 사람 폴더 숨기기")
-			.setDesc(`파일 탐색기에서 ${PEOPLE_FOLDER} 폴더를 안 보이게 합니다. 폴더와 파일은 그대로 있어서 사람 그룹은 똑같이 동기화됩니다. 그룹 파일을 직접 보거나 이름을 바꾸려면 끄면 됩니다.`)
+			.setDesc(`파일 탐색기에서 ${PEOPLE_FOLDER} 폴더를 감춥니다. 파일은 그대로 있습니다.`)
 			.addToggle((t) => t.setValue(pl.settings.hidePeopleFolder).onChange(async (v) => {
 				pl.settings.hidePeopleFolder = v;
 				await this.save();
@@ -1171,7 +1171,7 @@ class MimicSettingTab extends PluginSettingTab {
 		new Setting(el).setName("사용법").setHeading();
 		new Setting(el)
 			.setName("사용법 노트 만들기")
-			.setDesc("형식마다 쓰는 법과 예시가 든 노트를 볼트 맨 위에 만들고 엽니다. 명령 팔레트에서도 만들 수 있습니다.")
+			.setDesc("쓰는 법과 설정 설명이 든 노트를 만들고 엽니다.")
 			.addButton((b) => b.setButtonText("만들기").onClick(() => void pl.makeGuide()));
 		new Setting(el).setName("고마운 분들").setDesc(THANKS).setHeading();
 	}
@@ -1182,6 +1182,7 @@ class MimicSettingTab extends PluginSettingTab {
 		const l = k.look;
 		const one = [skin];
 
+		el.createEl("p", { cls: "setting-item-description", text: "자세한 설명은 사용법 노트에 있습니다." });
 		this.themeSetting(el, one);
 
 		if (skin === "memo") {
@@ -1226,7 +1227,7 @@ class MimicSettingTab extends PluginSettingTab {
 				.addToggle((t) => t.setValue(l.showOthers).onChange((v) => this.set(one, "showOthers", v)));
 		}
 		if (skin !== "dc") {
-			const st = new Setting(el).setName("기본 프로필 사진");
+			const st = new Setting(el).setName("기본 프로필 사진").setClass("mimic-below");
 			const status = () => (!l.avatar ? "사람 모양" : l.avatar.startsWith("data:") ? "테마에 담긴 그림" : pl.imageFile(l.avatar) ? "직접 선택" : "파일을 찾을 수 없음");
 			st.setDesc(status());
 			this.imageInput(st, l.avatar.startsWith("data:") ? "" : l.avatar, pl.imageDir() ? "기본" : "사진/기본.png", () => "기본", async (v) => {
@@ -1237,7 +1238,7 @@ class MimicSettingTab extends PluginSettingTab {
 		const css = new Setting(el).setName("추가 CSS").setClass("mimic-template");
 		const cssState = () => (pl.updateCss().includes(skin)
 			? "괄호가 맞지 않아 적용하지 않았습니다."
-			: hasPeople(skin) ? `이 탭 짤 안에만 적용됩니다. [data-name="이름"]${skin === "twitter" ? " 또는 [data-handle=\"아이디\"]" : ""}으로 사람마다 다르게 꾸밀 수 있습니다.` : "이 탭 짤 안에만 적용됩니다.");
+			: hasPeople(skin) ? "이 탭 짤 안에만 적용됩니다. 사람마다 꾸미는 법은 사용법 노트에 있습니다." : "이 탭 짤 안에만 적용됩니다.");
 		css.setDesc(cssState());
 		css.addTextArea((t) => {
 			t.setPlaceholder(CSS_HINT[skin]).setValue(l.css).onChange(async (v) => {
@@ -1259,7 +1260,7 @@ class MimicSettingTab extends PluginSettingTab {
 		}
 		const tpl = new Setting(el)
 			.setName("내 틀")
-			.setDesc("틀 넣기 명령으로 들어가는 글입니다. {날짜} {시간} {요일}은 넣는 순간의 날짜·시간·요일로 바뀝니다. 영어는 {date} {time} {day}를 씁니다. 숫자만 따로 쓰려면 {YYYY} {YY} {MM} {M} {DD} {D} {HH} {H} {mm}을 씁니다. 칸마다 예시는 사용법 노트에 있습니다.")
+			.setDesc("틀 넣기 명령으로 들어가는 글입니다. {날짜} {시간} 같은 칸은 사용법 노트에 있습니다.")
 			.setClass("mimic-template");
 		tpl.addExtraButton((b) => b.setIcon("rotate-ccw").setTooltip("되돌리기").onClick(async () => {
 			k.template = "";
@@ -1295,13 +1296,12 @@ class MimicSettingTab extends PluginSettingTab {
 		const store = pl.people;
 		new Setting(el)
 			.setName(skin === "memo" ? "사람" : "프로필 사진")
-			.setDesc((skin === "twitter" ? "아이디(또는 이름)와 사진을 짝지어 둡니다."
-				: skin === "eta" ? "짤에 보이는 이름(익명, 익명1, 익명2…)과 사진을 짝지어 둡니다. 글쓴이 댓글은 '글쓴이'로 적습니다. 등록하지 않은 이름은 기본 프로필 사진을 씁니다."
-				: skin === "memo" ? "이름마다 말풍선 색과 프로필 사진을 정합니다."
+			.setDesc(skin === "twitter" ? "아이디와 사진을 짝지어 둡니다."
+				: skin === "eta" ? "익명, 익명1처럼 짤에 보이는 이름과 사진을 짝지어 둡니다. 글쓴이는 '글쓴이'로 적습니다."
+				: skin === "memo" ? "이름마다 말풍선 색과 사진을 정합니다."
 				: "이름과 사진을 짝지어 둡니다.")
-				+ " 사진 칸 옆 버튼으로 기기의 사진을 가져오거나, 칸에 사진을 끌어다 놓을 수 있습니다."
-				+ ` 그룹마다 볼트의 ${PEOPLE_FOLDER} 폴더에 파일로 저장되어 기기끼리 동기화됩니다. 같은 이름이 여러 그룹에 있으면 위쪽 그룹이 쓰입니다.`)
 			.setHeading()
+			.setClass("mimic-below")
 			// 그룹 추가는 사람 제목 줄에 (그룹마다 있는 '이 그룹에 추가'와 붙어 보이지 않게)
 			.addButton((b) => b.setButtonText("그룹 추가").onClick(() => {
 				new NameModal(this.app, "그룹 추가", "", async (name) => {
@@ -1474,8 +1474,8 @@ class MimicSettingTab extends PluginSettingTab {
 		const st = new Setting(el)
 			.setName("글꼴")
 			.setDesc(hasFolder
-				? `볼트 맨 위 ${FONT_FOLDER} 폴더의 글꼴 파일과, 스니펫에 넣은 글꼴(@font-face)도 목록에 나옵니다.`
-				: `볼트 맨 위에 ${FONT_FOLDER} 폴더를 만들고 글꼴 파일(.ttf .otf .woff .woff2)을 넣으면 목록에 나옵니다. 스니펫에 넣은 글꼴(@font-face)도 나옵니다.`)
+				? `${FONT_FOLDER} 폴더의 글꼴과 스니펫 글꼴도 목록에 나옵니다.`
+				: `볼트 맨 위에 ${FONT_FOLDER} 폴더를 만들고 글꼴 파일을 넣으면 목록에 나옵니다.`)
 			.addDropdown((d) => {
 				d.addOption("", "시스템");
 				d.addOption("@mimic", "미믹 고딕");

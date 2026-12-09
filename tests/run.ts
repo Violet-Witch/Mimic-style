@@ -534,7 +534,7 @@ function put(pl: any, skin: string, list: any[]) {
 		rs = drawn.splice(0);
 		const btn = (r: any) => r?.parts.some((p: any) => p.kind === "extra" && p.click);
 		check("기본 프로필 사진·사람 줄에 가져오기 버튼", btn(rs.find((r: any) => r.name === "기본 프로필 사진")) && rs.filter((r: any) => r.parts.filter((p: any) => p.kind === "extra").length >= 2).length >= 2);
-		check("틀 설명에 새 칸", rs.find((r: any) => r.name === "내 틀").desc.includes("{YYYY}"));
+		check("틀 설명은 짧게, 칸은 사용법 노트로", rs.find((r: any) => r.name === "내 틀").desc.includes("사용법 노트"));
 		const save = rs.find((r: any) => r.name === "테마").parts.find((p: any) => p.kind === "extra");
 		save.click();
 		const m: any = opened.pop();

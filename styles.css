@@ -449,6 +449,12 @@
 .mimic-group .setting-item-name { font-weight: var(--font-semibold); }
 .mimic-group-person { padding-left: 1.5em; }
 
+/* 설정: 칸을 설명 아래 줄에 (내 틀·추가 CSS처럼) */
+.mimic-below.setting-item { flex-wrap: wrap; }
+.mimic-below .setting-item-info { flex: 1 1 100%; margin-right: 0; }
+.mimic-below .setting-item-control { flex: 1 1 100%; width: 100%; margin-top: 8px; justify-content: flex-start; }
+.mimic-below .mimic-image-field { flex: 1 1 auto; }
+
 /* 설정: 사진 칸 (미리보기·경로·가져오기·되돌리기를 칸 하나처럼 붙임) */
 /* 폭이 모자라면 칸이 다음 줄로 내려가고, 칸 안의 글자는 칸 밖으로 안 넘침 */
 .mimic-group-person .setting-item-control { flex-wrap: wrap; min-width: 0; }
