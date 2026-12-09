@@ -32,6 +32,7 @@ export interface Settings {
 	hideThemeFolder: boolean; // 파일 탐색기에서 테마 폴더 숨기기 (폴더·파일은 그대로라 동기화·가져오기는 됨)
 	hideFontFolder: boolean; // 파일 탐색기에서 글꼴 폴더 숨기기
 	hidePeopleFolder: boolean; // 파일 탐색기에서 사람 폴더 숨기기 (파일은 그대로라 동기화됨)
+	hideImageFolder: boolean; // 파일 탐색기에서 mimic-images 폴더 숨기기 (직접 정한 사진 폴더는 안 건드림)
 	/** 1.7.0까지 설정 안에 있던 사람 목록. 켤 때 사람 폴더의 '기본' 그룹으로 옮기고 비움 */
 	legacyPeople: Partial<Record<Skin, Person[]>>;
 }
@@ -68,7 +69,7 @@ const presetOf = (l: LookValues): string => (noColors(l) ? l.mode : "custom");
 export function defaults(): Settings {
 	const skins = {} as Record<Skin, SkinSettings>;
 	for (const { id } of SKINS) skins[id] = skinDefaults(id);
-	return { tab: "kakao", skins, legacyThemes: [], memoScope: [], imageFolder: "", hideThemeFolder: true, hideFontFolder: false, hidePeopleFolder: true, legacyPeople: {} };
+	return { tab: "kakao", skins, legacyThemes: [], memoScope: [], imageFolder: "", hideThemeFolder: true, hideFontFolder: true, hidePeopleFolder: true, hideImageFolder: true, legacyPeople: {} };
 }
 
 const people = cleanPeople;
@@ -83,6 +84,7 @@ export function loadSettings(saved: any): Settings {
 	if (typeof saved.hideThemeFolder === "boolean") s.hideThemeFolder = saved.hideThemeFolder;
 	if (typeof saved.hideFontFolder === "boolean") s.hideFontFolder = saved.hideFontFolder;
 	if (typeof saved.hidePeopleFolder === "boolean") s.hidePeopleFolder = saved.hidePeopleFolder;
+	if (typeof saved.hideImageFolder === "boolean") s.hideImageFolder = saved.hideImageFolder;
 	const keepOld = (id: Skin, list: Person[]) => { if (list.length) s.legacyPeople[id] = list; };
 	for (const { id } of SKINS) keepOld(id, people(saved.legacyPeople?.[id], id));
 	const oldThemes = Array.isArray(saved.legacyThemes) ? saved.legacyThemes : saved.themes;
@@ -590,6 +592,7 @@ export default class Mimic extends Plugin {
 		if (this.settings.hideThemeFolder) parts.push(explorerHideCss(THEME_FOLDER));
 		if (this.settings.hideFontFolder) parts.push(explorerHideCss(FONT_FOLDER));
 		if (this.settings.hidePeopleFolder) parts.push(explorerHideCss(PEOPLE_FOLDER));
+		if (this.settings.hideImageFolder) parts.push(explorerHideCss(IMAGE_FALLBACK_FOLDER));
 		if (this.styleEl) this.styleEl.textContent = parts.join("\n");
 		return bad;
 	}
@@ -1472,6 +1475,13 @@ class MimicSettingTab extends PluginSettingTab {
 			.setDesc(`파일 탐색기에서 ${PEOPLE_FOLDER} 폴더를 감춥니다. 파일은 그대로 있습니다.`)
 			.addToggle((t) => t.setValue(pl.settings.hidePeopleFolder).onChange(async (v) => {
 				pl.settings.hidePeopleFolder = v;
+				await this.save();
+			}));
+		new Setting(el)
+			.setName("탐색기에서 미믹 사진 폴더 숨기기")
+			.setDesc(`파일 탐색기에서 ${IMAGE_FALLBACK_FOLDER} 폴더를 감춥니다. 사진 폴더를 정하지 않았을 때 가져온 사진이 들어가는 곳입니다. 직접 정한 사진 폴더는 그대로 보입니다.`)
+			.addToggle((t) => t.setValue(pl.settings.hideImageFolder).onChange(async (v) => {
+				pl.settings.hideImageFolder = v;
 				await this.save();
 			}));
 

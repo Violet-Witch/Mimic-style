@@ -638,6 +638,10 @@ function put(pl: any, skin: string, list: any[]) {
 		check("사람 폴더 숨기기: 처음엔 켜짐", !!hideP && hideP.parts[0].value === true && pl.settings.hidePeopleFolder === true);
 		await hideP.parts[0].change(false);
 		check("사람 폴더 숨기기 끄면 저장됨", pl.settings.hidePeopleFolder === false && pl.data.hidePeopleFolder === false);
+		const hideI = rs.find((r: any) => r.name === "탐색기에서 미믹 사진 폴더 숨기기");
+		check("미믹 사진 폴더 숨기기: 처음엔 켜짐", !!hideI && hideI.parts[0].value === true && pl.settings.hideImageFolder === true);
+		await hideI.parts[0].change(false);
+		check("미믹 사진 폴더 숨기기 끄면 저장됨", pl.settings.hideImageFolder === false && pl.data.hideImageFolder === false);
 		check("숨기기 CSS: 그 폴더 줄만, 따옴표 걸러냄", explorerHideCss("mimic-themes").includes('.nav-folder-title[data-path="mimic-themes"]') && explorerHideCss('an"b\\c').includes('data-path="anbc"'));
 		pl.settings.tab = "kakao";
 		put(pl, "kakao", [{ name: "민지", image: "", color: "" }]);
@@ -866,9 +870,9 @@ body { --text-normal: red; }
 		tab.display();
 		let rs = drawn.splice(0);
 		const hideF = rs.find((r: any) => r.name === "탐색기에서 글꼴 폴더 숨기기");
-		check("글꼴 폴더 숨기기: 처음엔 꺼짐", !!hideF && hideF.parts[0].value === false);
-		await hideF.parts[0].change(true);
-		check("켜면 저장됨", pl.settings.hideFontFolder === true && pl.data.hideFontFolder === true);
+		check("글꼴 폴더 숨기기: 처음엔 켜짐", !!hideF && hideF.parts[0].value === true);
+		await hideF.parts[0].change(false);
+		check("끄면 저장됨", pl.settings.hideFontFolder === false && pl.data.hideFontFolder === false);
 		const fontRow = rs.find((r: any) => r.name === "글꼴");
 		check("fonts 폴더 있으면 만들기 버튼 없음", !fontRow.parts.some((p: any) => p.kind === "extra" && p.click && fontRow.desc.includes("만들고")));
 		check("글꼴 목록에 스니펫 글꼴", fontRow.parts[0].options.some((o: any) => o[0] === "name:손글씨" && o[1].includes("스니펫")));
