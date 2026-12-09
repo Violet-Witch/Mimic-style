@@ -1,6 +1,6 @@
 {
   "name": "mimic-style",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "description": "옵시디언 플러그인 미믹: 코드블록을 카톡·에타·디씨·트위터 st로",
   "scripts": {

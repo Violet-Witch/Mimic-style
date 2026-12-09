@@ -3,6 +3,7 @@ import {
 } from "obsidian";
 import { BLOCK_SKINS, Clock, MemoItem, SKINS, Skin, TEMPLATES, blockName, findBlockLine, parseMemo, templateInsert } from "./parse";
 import { GUIDE_NAME, guideText } from "./guide";
+import { THEME_TEMPLATE, THEME_TEMPLATE_NAME } from "./theme-template";
 import { DEFAULT_GROUP, PEOPLE_FOLDER, PeopleStore, isPeoplePath } from "./people";
 import { Look, renderBlock, renderMemoSection } from "./render";
 import {
@@ -230,6 +231,22 @@ export default class Mimic extends Plugin {
 			name: "사용법 노트 만들기",
 			callback: () => void this.makeGuide(),
 		});
+		this.addCommand({
+			id: "make-theme-template",
+			name: "테마 파일 틀 만들기",
+			callback: () => void this.makeThemeTemplate(),
+		});
+	}
+
+	/** 칸마다 주석을 단 테마 파일 틀을 테마 폴더에 만듦 (같은 이름이 있으면 번호) */
+	async makeThemeTemplate(): Promise<string> {
+		await this.ensureFolder(THEME_FOLDER);
+		let path = normalizePath(`${THEME_FOLDER}/${THEME_TEMPLATE_NAME}.json`);
+		for (let n = 2; this.app.vault.getAbstractFileByPath(path); n++) path = normalizePath(`${THEME_FOLDER}/${THEME_TEMPLATE_NAME} ${n}.json`);
+		await this.app.vault.create(path, THEME_TEMPLATE);
+		new Notice(`테마 파일 틀을 만들었습니다: ${path}
+다른 편집기로 고친 뒤 가져오기로 고르면 됩니다.`, 10000);
+		return path;
 	}
 
 	/** 예시가 든 사용법 노트를 볼트 맨 위에 만들고 엶 (같은 이름이 있으면 번호) */
@@ -1174,6 +1191,10 @@ class MimicSettingTab extends PluginSettingTab {
 			.setName("사용법 노트 만들기")
 			.setDesc("쓰는 법과 설정 설명이 든 노트를 만들고 엽니다.")
 			.addButton((b) => b.setButtonText("만들기").onClick(() => void pl.makeGuide()));
+		new Setting(el)
+			.setName("테마 파일 틀 만들기")
+			.setDesc(`칸마다 설명을 단 테마 파일을 ${THEME_FOLDER} 폴더에 만듭니다. 고친 뒤 가져오기로 고릅니다.`)
+			.addButton((b) => b.setButtonText("만들기").onClick(() => void pl.makeThemeTemplate()));
 		new Setting(el).setName("고마운 분들").setDesc(THANKS).setHeading();
 	}
 

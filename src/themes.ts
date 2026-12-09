@@ -166,11 +166,54 @@ export function themeFileText(name: string, skins: Partial<Record<Skin, LookValu
 	return bundleText({ ...emptyBundle(name), looks: skins });
 }
 
+/**
+ * 손으로 고친 테마 파일도 읽히게: // 줄 주석, 블록 주석, 닫는 괄호 앞 끝 쉼표를 지우고 JSON으로 읽음.
+ * 따옴표 안의 글자(CSS 속 // 같은 것)는 건드리지 않음
+ */
+export function parseJsonc(text: string): any {
+	let out = "";
+	let i = 0;
+	const n = text.length;
+	while (i < n) {
+		const ch = text[i];
+		if (ch === '"') {
+			let j = i + 1;
+			while (j < n && text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
+			out += text.slice(i, j + 1);
+			i = j + 1;
+		} else if (ch === "/" && text[i + 1] === "/") {
+			while (i < n && text[i] !== "\n") i++;
+		} else if (ch === "/" && text[i + 1] === "*") {
+			const end = text.indexOf("*/", i + 2);
+			i = end < 0 ? n : end + 2;
+		} else {
+			out += ch;
+			i++;
+		}
+	}
+	// 끝 쉼표: 따옴표 밖에서 , 뒤에 빈칸만 있고 } 나 ] 가 오면 지움
+	let clean = "";
+	for (let k = 0; k < out.length; k++) {
+		const ch = out[k];
+		if (ch === '"') {
+			let j = k + 1;
+			while (j < out.length && out[j] !== '"') j += out[j] === "\\" ? 2 : 1;
+			clean += out.slice(k, j + 1);
+			k = j;
+		} else if (ch === ",") {
+			let j = k + 1;
+			while (j < out.length && /\s/.test(out[j])) j++;
+			if (out[j] !== "}" && out[j] !== "]") clean += ch;
+		} else clean += ch;
+	}
+	return JSON.parse(clean.replace(/^\uFEFF/, ""));
+}
+
 /** 묶음 파일 읽기. 미믹 파일이 아니거나 든 게 없으면 null. 모르는 탭 이름은 버림 */
 export function readBundle(text: string, fileName: string, skins: Skin[]): Bundle | null {
 	let o: any;
 	try {
-		o = JSON.parse(text);
+		o = parseJsonc(text);
 	} catch {
 		return null;
 	}

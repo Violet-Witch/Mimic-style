@@ -1,6 +1,7 @@
 // 글자 읽기·플러그인 연결 테스트 (화면은 tests/look.mjs 에서 진짜 브라우저로 봄)
 // 실행: npm test
 import { MarkdownView, Platform, drawn, fakeApp, fakeEditor, icons, notices, opened } from "obsidian";
+import { THEME_TEMPLATE } from "../src/theme-template";
 import Mimic, { DEFAULT_COLORS, THANKS, defaultColor, explorerHideCss, isMimicData, scopeSummary, toggleScope } from "../src/main";
 import { SKINS, TEMPLATES, bodyStart, fillTemplate, findBlockLine, formatDate, formatTime, parseBoard, parseCounts, parseKakao, parseMemo, parseTwitter, parseWho, templateInsert } from "../src/parse";
 import { MIMIC_GOTHIC, bundleParts, decodeDataUrl, decodeFontUrl, fontDataUrl, fontKind, snippetFonts, fileFamily, fontCss, mergePeople, readBundle, readThemeFile, safeName, scopeCss, themeLabel } from "../src/themes";
@@ -120,6 +121,17 @@ function put(pl: any, skin: string, list: any[]) {
 		const t = readThemeFile(JSON.stringify({ type: "mimic-theme", name: "민트", skins: { kakao: { mode: "dark", bubble: "이상한값", mine: "#00ffaa", evil: 1 }, memo: { bubble: "folded" }, 모름: {} } }), "팩.json", ["kakao", "eta", "dc", "twitter", "memo"], "id1");
 		check("테마 파일 읽기: 아는 탭만, 값 걸러냄", !!t && Object.keys(t.skins).join() === "kakao,memo" && t.skins.kakao!.mode === "dark" && t.skins.kakao!.bubble === "fill" && t.skins.kakao!.mine === "#00ffaa" && !("evil" in t.skins.kakao!) && t.skins.memo!.bubble === "folded", t);
 		check("테마 파일 아님", readThemeFile("{}", "a.json", ["kakao"], "x") === null && readThemeFile("깨짐", "a.json", ["kakao"], "x") === null);
+		const all5 = ["kakao", "eta", "dc", "twitter", "memo"] as any;
+		const tpl = readBundle(THEME_TEMPLATE, "테마 틀.json", all5);
+		check("테마 틀: 주석 달린 채로 읽힘, 다섯 탭 기본값", !!tpl && tpl.name === "내 테마" && Object.keys(tpl.looks).join() === "kakao,eta,dc,twitter,memo" && tpl.looks.kakao!.bubble === "fill" && tpl.looks.memo!.bubble === "round" && bundleParts(tpl).join() === "looks", tpl);
+		const jc = readBundle([
+			"// 앞 주석",
+			"{ /* 블록 */ \"type\": \"mimic-theme\", \"name\": \"주석\",",
+			"  \"skins\": { \"kakao\": { \"css\": \"a { background: url(//x.png); } /* 안 */\", }, },",
+			"  \"people\": { \"eta\": [ { \"name\": \"글쓴이\", \"image\": \"\", }, ], }, // 끝 주석",
+			"}",
+		].join(String.fromCharCode(10)), "a.json", all5);
+		check("주석·끝 쉼표 허용, 따옴표 안 // 와 /* 는 그대로", !!jc && jc.looks.kakao!.css === "a { background: url(//x.png); } /* 안 */" && jc.people.eta?.[0]?.name === "글쓴이", jc);
 	}
 
 	console.log("블록 위치 찾기");
@@ -176,7 +188,7 @@ function put(pl: any, skin: string, list: any[]) {
 		await pl.onload();
 		const s = pl.settings;
 		check("코드블록 네 개", Object.keys(pl.processors).sort().join() === "mimic-dc,mimic-eta,mimic-kakao,mimic-twitter", Object.keys(pl.processors));
-		check("틀 넣기 명령 다섯 개 + 사용법 노트", pl.commands.map((c: any) => c.name).join() === "카톡 틀 넣기,에타 틀 넣기,디씨 틀 넣기,트위터 틀 넣기,사과의 메모장 틀 넣기,사용법 노트 만들기", pl.commands.map((c: any) => c.name));
+		check("틀 넣기 명령 다섯 개 + 사용법 노트 + 테마 틀", pl.commands.map((c: any) => c.name).join() === "카톡 틀 넣기,에타 틀 넣기,디씨 틀 넣기,트위터 틀 넣기,사과의 메모장 틀 넣기,사용법 노트 만들기,테마 파일 틀 만들기", pl.commands.map((c: any) => c.name));
 		put(pl, "kakao", [{ name: "민지", image: "사진/민지.png", color: "" }]);
 		put(pl, "twitter", [{ name: "@yupi", image: "[[yupi.jpg]]", color: "" }]);
 		check("이름으로 사진", pl.avatarUrl("kakao", "민지", "") === "app://vault/사진/민지.png");
