@@ -1,6 +1,7 @@
 import {
 	App, Editor, MarkdownPostProcessorContext, MarkdownView, Modal, Notice, Platform, Plugin, PluginSettingTab, Setting, TAbstractFile, TFile, TFolder, TextComponent, addIcon, normalizePath,
 } from "obsidian";
+import * as obsidian from "obsidian";
 import { BLOCK_SKINS, Clock, MemoItem, SKINS, Skin, TEMPLATES, Who, blockName, findBlockLine, parseMemo, templateInsert } from "./parse";
 import { GUIDE_NAME, guideText } from "./guide";
 import { THEME_TEMPLATE, THEME_TEMPLATE_NAME } from "./theme-template";
@@ -494,6 +495,13 @@ export default class Mimic extends Plugin {
 		}
 	}
 
+	/** 볼트 파일을 휴지통으로 (옵시디언의 지우기 설정을 따름) */
+	async trashFile(f: TFile) {
+		const fm: any = (this.app as any).fileManager;
+		if (fm?.trashFile) await fm.trashFile(f);
+		else await this.app.vault.trash(f, true);
+	}
+
 	/**
 	 * 그림을 사진 폴더(안 정했으면 mimic-images)에 이름 붙여 저장하고 설정 칸에 적을 값을 돌려줌.
 	 * 같은 이름이 있으면 번호를 붙이고, 내용까지 같은 파일이 이미 있으면 그걸 씀
@@ -732,6 +740,19 @@ export default class Mimic extends Plugin {
 		}
 	}
 
+	/** 그 파일에서 가져온 테마를 목록에서 모두 뺌 (그 테마를 쓰던 탭은 '사용자 설정'으로). 뺀 개수 */
+	removeThemesFromFile(fileName: string): number {
+		const gone = this.settings.themes.filter((t) => t.file && t.file === fileName);
+		if (!gone.length) return 0;
+		const ids = new Set(gone.map((t) => t.id));
+		this.settings.themes = this.settings.themes.filter((t) => !ids.has(t.id));
+		for (const { id } of SKINS) {
+			const k = this.settings.skins[id];
+			if (ids.has(k.theme)) k.theme = "custom";
+		}
+		return gone.length;
+	}
+
 	/** 남의 테마 파일 글자를 받아 목록에 넣음 (겉모양만). 같은 파일·같은 이름을 다시 가져오면 바꿔 넣음 */
 	importThemeText(text: string, fileName: string): Theme | null {
 		const t = readThemeFile(text, fileName, SKINS.map((x) => x.id), newId());
@@ -961,12 +982,18 @@ const CSS_HINT: Record<Skin, string> = {
 
 /** 기기의 파일 고르기 창 (컴퓨터·폰 모두). 고르지 않고 닫으면 끝나지 않음 */
 export function pickFile(accept: string): Promise<File | null> {
+	return pickFiles(accept, false).then((list) => list[0] ?? null);
+}
+
+/** 여러 개를 한 번에 고를 수 있는 파일 고르기 창 */
+export function pickFiles(accept: string, multiple = true): Promise<File[]> {
 	return new Promise((resolve) => {
-		if (typeof document === "undefined" || !document.createElement) return resolve(null);
+		if (typeof document === "undefined" || !document.createElement) return resolve([]);
 		const input = document.createElement("input");
 		input.type = "file";
 		input.accept = accept;
-		input.onchange = () => resolve(input.files?.[0] ?? null);
+		input.multiple = multiple;
+		input.onchange = () => resolve(Array.from(input.files ?? []));
 		input.click();
 	});
 }
@@ -1030,6 +1057,7 @@ class MimicSettingTab extends PluginSettingTab {
 			void this.plugin.loadSnippetFonts().then((list) => { if (list.length) this.display(); });
 		}
 		const { containerEl } = this;
+		containerEl.addClass("mimic-settings");
 		const s = this.plugin.settings;
 		const top = containerEl.scrollTop;
 		containerEl.empty();
@@ -1133,7 +1161,7 @@ class MimicSettingTab extends PluginSettingTab {
 			}
 		}
 		const buttons = new Setting(el)
-			.setDesc(`가져오기는 .json 파일을 고르고, 내보내기는 ${THEME_FOLDER} 폴더에 저장합니다.`)
+			.setDesc(`가져오기는 .json 파일을 고르고(여러 개도 됩니다), 내보내기는 ${THEME_FOLDER} 폴더에 저장합니다. 볼트 안 테마 파일은 가져오기 창에서 지울 수 있습니다.`)
 			.addButton((b) => b.setButtonText("가져오기").onClick(() => new ImportModal(this.app, pl, () => this.display()).open()))
 			.addButton((b) => b.setButtonText("내보내기").onClick(() => new ExportModal(this.app, pl, skins.length === 1 ? skins[0] : null).open()));
 		if (skins.length > 1) {
@@ -1350,7 +1378,17 @@ class MimicSettingTab extends PluginSettingTab {
 		for (const g of store.groups) {
 			const list = (g.people[skin] ??= []);
 			const open = !this.closedGroups.has(g.path);
-			const head = new Setting(el).setName(g.name).setDesc(`${list.length}명`).setClass("mimic-group");
+			// 그룹 하나(제목·사람들·추가 버튼)를 카드 하나로 묶음. 옵시디언 1.11 이상은 SettingGroup, 아니면 div
+			const SG = (obsidian as any).SettingGroup;
+			const group: any = SG ? new SG(el).addClass("mimic-people-group") : null;
+			const box = group ? null : el.createDiv({ cls: "mimic-people-group mimic-people-box" });
+			const add = (): Setting => {
+				let made!: Setting;
+				if (group) group.addSetting((x: Setting) => (made = x));
+				else made = new Setting(box!);
+				return made;
+			};
+			const head = add().setName(g.name).setDesc(`${list.length}명`).setClass("mimic-group");
 			head.addExtraButton((b) => b.setIcon(open ? "chevron-up" : "chevron-down").setTooltip(open ? "접기" : "펼치기").onClick(() => {
 				if (open) this.closedGroups.add(g.path);
 				else this.closedGroups.delete(g.path);
@@ -1372,7 +1410,7 @@ class MimicSettingTab extends PluginSettingTab {
 			}));
 			if (!open) continue;
 			list.forEach((p, i) => {
-				const row = new Setting(el).setClass("mimic-group-person");
+				const row = add().setClass("mimic-group-person");
 				const status = () => {
 					const by = store.shadowed(skin, g, p);
 					if (by) return `${by.name} 그룹의 ${skin === "twitter" ? "같은 사람" : "같은 이름"}이 먼저 쓰입니다`;
@@ -1404,7 +1442,7 @@ class MimicSettingTab extends PluginSettingTab {
 					});
 				});
 			});
-			new Setting(el).setClass("mimic-group-person").addButton((b) => b.setButtonText("이 그룹에 추가").onClick(async () => {
+			add().setClass("mimic-group-person").setClass("mimic-group-add").addButton((b) => b.setButtonText("이 그룹에 추가").onClick(async () => {
 				list.push({ name: "", image: "", color: "" });
 				await store.save(g);
 				redraw();
@@ -1916,10 +1954,11 @@ class ImportModal extends Modal {
 		contentEl.empty();
 		new Setting(contentEl)
 			.setName("기기에서 고르기")
-			.setDesc("폰·컴퓨터에 받아 둔 .json 파일을 바로 고릅니다. 볼트에 넣지 않아도 됩니다.")
+			.setDesc("폰·컴퓨터에 받아 둔 .json 파일을 바로 고릅니다. 볼트에 넣지 않아도 되고, 여러 개를 한 번에 골라도 됩니다.")
 			.addButton((b) => b.setButtonText("파일 고르기").setCta().onClick(async () => {
-				const f = await pickFile(".json,application/json");
-				if (f) this.open_(await f.text(), f.name);
+				const list = await pickFiles(".json,application/json");
+				if (list.length === 1) this.open_(await list[0].text(), list[0].name);
+				else if (list.length > 1) await this.importMany(await Promise.all(list.map(async (f) => ({ text: await f.text(), name: f.name }))));
 			}));
 		let pasted = "";
 		const paste = new Setting(contentEl)
@@ -1939,11 +1978,89 @@ class ImportModal extends Modal {
 			contentEl.createEl("p", { cls: "setting-item-description", text: "볼트에 .json 파일이 없습니다." });
 			return;
 		}
-		for (const f of files) {
-			new Setting(contentEl).setName(f.name).setDesc(f.parent?.path && f.parent.path !== "/" ? f.parent.path : "").addButton((b) => b.setButtonText("고르기").onClick(async () => {
-				this.open_(await this.app.vault.read(f), f.name);
-			}));
+		contentEl.createEl("p", { cls: "setting-item-description", text: "체크한 파일을 한 번에 가져오거나 지웁니다. 하나만 고르면 가져올 것을 따로 고를 수 있습니다." });
+		const pick = new Set<TFile>();
+		const list = contentEl.createDiv({ cls: "mimic-checks mimic-file-list" });
+		let all: HTMLInputElement | null = null;
+		let go: any, del: any;
+		const sync = () => {
+			go?.setDisabled(!pick.size);
+			del?.setDisabled(!pick.size);
+			if (all) {
+				all.checked = pick.size === files.length;
+				all.indeterminate = pick.size > 0 && pick.size < files.length;
+			}
+		};
+		const boxes: HTMLInputElement[] = [];
+		if (files.length > 1) {
+			all = checkRow(list, "모두", false, (v) => {
+				for (const f of files) v ? pick.add(f) : pick.delete(f);
+				for (const cb of boxes) cb.checked = v;
+				sync();
+			});
 		}
+		for (const f of files) {
+			const dir = f.parent?.path && f.parent.path !== "/" ? f.parent.path : "";
+			boxes.push(checkRow(list, f.name, false, (v) => {
+				v ? pick.add(f) : pick.delete(f);
+				sync();
+			}, dir));
+		}
+		new Setting(contentEl)
+			.addButton((b) => {
+				del = b;
+				b.setButtonText("삭제").setWarning().setDisabled(true).onClick(() => {
+					const chosen = files.filter((f) => pick.has(f));
+					if (!chosen.length) return;
+					const names = chosen.map((f) => f.name);
+					new ConfirmModal(this.app, "테마 파일 삭제", `${names.slice(0, 5).join(", ")}${names.length > 5 ? ` 외 ${names.length - 5}개` : ""}를 휴지통으로 옮기고, 그 파일에서 가져온 테마도 테마 목록에서 뺍니다. 그 테마를 쓰던 탭은 지금 모양 그대로 '사용자 설정'이 됩니다.`, "삭제", async () => {
+						let themes = 0;
+						for (const f of chosen) {
+							await this.plugin.trashFile(f);
+							themes += this.plugin.removeThemesFromFile(f.name);
+						}
+						await this.plugin.saveSettings();
+						this.after();
+						new Notice(`파일 ${chosen.length}개를 지웠습니다.${themes ? ` 테마 목록에서도 ${themes}개를 뺐습니다.` : ""}`);
+						this.chooseFile();
+					}).open();
+				});
+			})
+			.addButton((b) => {
+				go = b;
+				b.setButtonText("가져오기").setCta().setDisabled(true).onClick(async () => {
+					const chosen = files.filter((f) => pick.has(f));
+					if (chosen.length === 1) this.open_(await this.app.vault.read(chosen[0]), chosen[0].name);
+					else if (chosen.length > 1) await this.importMany(await Promise.all(chosen.map(async (f) => ({ text: await this.app.vault.read(f), name: f.name }))));
+				});
+			});
+	}
+
+	/** 여러 파일을 한 번에: 파일마다 든 것을 다 가져옴 */
+	private async importMany(list: { text: string; name: string }[]) {
+		const themes: string[] = [];
+		const bad: string[] = [];
+		let people = 0, fonts = 0;
+		for (const { text, name } of list) {
+			const b = this.plugin.readBundleText(text, name);
+			if (!b) {
+				bad.push(name);
+				continue;
+			}
+			const r = await this.plugin.importBundle(b, name, bundleParts(b));
+			if (r.theme) themes.push(r.theme.name);
+			people += r.people;
+			fonts += r.fonts;
+		}
+		await this.plugin.saveSettings();
+		this.close();
+		this.after();
+		const done: string[] = [];
+		if (themes.length) done.push(`테마 ${themes.length}개`);
+		if (fonts) done.push(`글꼴 ${fonts}개`);
+		if (people) done.push(`사람 ${people}명`);
+		new Notice(`${done.length ? `가져왔습니다: ${done.join(", ")}` : "가져온 것이 없습니다."}${bad.length ? `
+미믹 파일이 아니라 건너뜀: ${bad.join(", ")}` : ""}`, bad.length ? 8000 : 4000);
 	}
 
 	/** 파일에 든 것을 보여 주고 고르게 함 */

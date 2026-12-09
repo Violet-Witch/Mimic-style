@@ -447,7 +447,22 @@
 
 /* 설정: 사람 그룹 */
 .mimic-group .setting-item-name { font-weight: var(--font-semibold); }
-.mimic-group-person { padding-left: 1.5em; }
+/* 그룹 하나 = 카드 하나. 안의 줄은 따로 카드가 되지 않게 */
+.mimic-people-box {
+	margin: var(--size-4-2, 8px) 0;
+	padding: 0 var(--size-4-3, 12px);
+	border-radius: var(--radius-l, 12px);
+	background: var(--background-secondary);
+}
+.mimic-people-group .setting-item.mimic-group-person { border-top: none; }
+.mimic-people-box > .setting-item { background: transparent; border-radius: 0; margin: 0; }
+/* 사람 줄: 비어 있는 이름·설명 자리를 없애고 칸을 왼쪽부터 꽉 채움 (사진을 못 찾을 때만 설명이 보임) */
+.mimic-group-person .setting-item-name:empty { display: none; }
+.mimic-group-person .setting-item-info:not(:has(.setting-item-description:not(:empty))) { display: none; }
+.mimic-group-person.setting-item { flex-wrap: wrap; }
+.mimic-group-person .setting-item-info { flex: 1 1 100%; margin-right: 0; }
+.mimic-group-person .setting-item-control { flex: 1 1 100%; justify-content: flex-start; }
+.mimic-group-add .setting-item-control { justify-content: flex-end; }
 
 /* 설정: 칸을 설명 아래 줄에 (내 틀·추가 CSS처럼) */
 .mimic-below.setting-item { flex-wrap: wrap; }
@@ -458,7 +473,6 @@
 /* 설정: 사진 칸 (미리보기·경로·가져오기·되돌리기를 칸 하나처럼 붙임) */
 /* 폭이 모자라면 칸이 다음 줄로 내려가고, 칸 안의 글자는 칸 밖으로 안 넘침 */
 .mimic-group-person .setting-item-control { flex-wrap: wrap; min-width: 0; }
-.mimic-group-person .setting-item-info:empty { display: none; }
 .mimic-photo-line { display: flex; align-items: center; gap: var(--size-4-2, 8px); flex: 1 1 14em; min-width: 0; max-width: 100%; }
 .mimic-image-field {
 	display: flex;
@@ -506,3 +520,20 @@
 .mimic-paste .setting-item-control { flex-direction: column; align-items: flex-end; gap: 8px; }
 /* 사람 줄의 이름·아이디 칸은 폭을 나눠 가짐 (테마가 폭을 고정해도) */
 .mimic-group-person .setting-item-control > input[type="text"] { flex: 1 1 7em; width: auto; min-width: 5em; }
+
+/* 설정 화면이 가로로 밀리지 않게: 긴 테마 이름 고르기 칸은 줄여서 말줄임 */
+.mimic-settings { overflow-x: hidden; }
+.mimic-settings .setting-item-info,
+.mimic-settings .setting-item-control { min-width: 0; }
+.mimic-settings select.dropdown { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+.mimic-file-list .mimic-check { word-break: break-all; }
+
+/* 폰: 옵시디언이 설정 줄을 세로로 쌓고 칸을 꽉 채우는 것을 사람 그룹에서는 막음 */
+/* 그룹 제목 줄은 이름 옆에 접기·이름 바꾸기·삭제 단추 */
+.is-phone .modal .setting-item.mimic-group { flex-direction: row; align-items: center; }
+.is-phone .modal .setting-item.mimic-group .setting-item-control { width: auto; flex: none; }
+/* 사람 줄: 이름(·아이디)과 색은 한 줄, 사진 칸은 다음 줄 */
+.is-phone .modal .setting-item.mimic-group-person .setting-item-control { flex-wrap: wrap; }
+.is-phone .modal .mimic-group-person .setting-item-control > input[type="text"] { flex: 1 1 7em; width: auto; min-width: 5em; }
+.is-phone .modal .mimic-group-person .setting-item-control > input[type="color"] { flex: none; width: 36px; height: 36px; }
+.is-phone .modal .mimic-group-person .mimic-photo-line { flex: 1 1 100%; }
