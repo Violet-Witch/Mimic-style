@@ -176,7 +176,7 @@ function put(pl: any, skin: string, list: any[]) {
 		await pl.onload();
 		const s = pl.settings;
 		check("코드블록 네 개", Object.keys(pl.processors).sort().join() === "mimic-dc,mimic-eta,mimic-kakao,mimic-twitter", Object.keys(pl.processors));
-		check("틀 넣기 명령 다섯 개", pl.commands.map((c: any) => c.name).join() === "카톡 틀 넣기,에타 틀 넣기,디씨 틀 넣기,트위터 틀 넣기,사과의 메모장 틀 넣기", pl.commands.map((c: any) => c.name));
+		check("틀 넣기 명령 다섯 개 + 사용법 노트", pl.commands.map((c: any) => c.name).join() === "카톡 틀 넣기,에타 틀 넣기,디씨 틀 넣기,트위터 틀 넣기,사과의 메모장 틀 넣기,사용법 노트 만들기", pl.commands.map((c: any) => c.name));
 		put(pl, "kakao", [{ name: "민지", image: "사진/민지.png", color: "" }]);
 		put(pl, "twitter", [{ name: "@yupi", image: "[[yupi.jpg]]", color: "" }]);
 		check("이름으로 사진", pl.avatarUrl("kakao", "민지", "") === "app://vault/사진/민지.png");
@@ -602,6 +602,60 @@ function put(pl: any, skin: string, list: any[]) {
 		await addBtn.click();
 		drawn.splice(0);
 		check("누르면 '기본' 그룹 파일이 생기고 빈 사람 한 줄", pl.people.groups[0]?.name === "기본" && pl.people.groups[0].people.twitter.length === 1 && app.files.some((x: any) => x.path === "mimic-people/기본.json"));
+	}
+
+	console.log("너비·배율");
+	{
+		const app = fakeApp([]);
+		const pl: any = new (Mimic as any)(app);
+		await pl.onload();
+		const s = pl.settings;
+		check("처음엔 기본 너비·100%", s.skins.kakao.look.width === "" && s.skins.kakao.look.scale === 100);
+		pl.settings.tab = "all";
+		const tab: any = new (Mimic as any).SettingTabForTest(pl.app, pl);
+		drawn.splice(0);
+		tab.display();
+		let rs = drawn.splice(0);
+		const w = rs.find((r: any) => r.name === "너비");
+		const z = rs.find((r: any) => r.name === "배율");
+		check("전체 탭에 너비·배율", !!w && !!z && w.parts[0].options.map((o: any) => o[0]).join() === ",500,600,800,full" && z.parts[0].value === "100");
+		await w.parts[0].change("full");
+		await z.parts[0].change("130");
+		drawn.splice(0);
+		check("전체 탭에서 고르면 모든 탭", SKINS.every(({ id }) => s.skins[id].look.width === "full" && s.skins[id].look.scale === 130));
+		check("짤에 넘어감", pl.look("kakao").width === "full" && pl.look("kakao").scale === 130);
+		pl.settings.tab = "dc";
+		tab.display();
+		rs = drawn.splice(0);
+		await rs.find((r: any) => r.name === "너비").parts[0].change("600");
+		drawn.splice(0);
+		pl.settings.tab = "all";
+		tab.display();
+		rs = drawn.splice(0);
+		check("탭마다 다르면 '탭마다 다름'", rs.find((r: any) => r.name === "너비").parts[0].value === "@mixed" && s.skins.dc.look.width === "600");
+		const again: any = new (Mimic as any)(fakeApp([]));
+		again.data = JSON.parse(JSON.stringify(s));
+		await again.onload();
+		check("저장했다 다시 읽힘", again.settings.skins.dc.look.width === "600" && again.settings.skins.kakao.look.scale === 130);
+		const { cleanLook } = require("../src/themes");
+		const bad = cleanLook("kakao", { width: "넓게", scale: 999 });
+		check("이상한 값은 기본으로", bad.width === "" && bad.scale === 100);
+
+		console.log("사용법 노트");
+		const path = await pl.makeGuide();
+		const note = app.files.find((f: any) => f.path === path);
+		check("볼트 맨 위에 사용법 노트", path === "미믹 사용법.md" && !!note && String(note.data).includes("```mimic-kakao"));
+		check("같은 이름이 있으면 번호", (await pl.makeGuide()) === "미믹 사용법 2.md");
+		const blocks = [...String(note.data).matchAll(/```(mimic-\w+)\n([\s\S]*?)\n```/g)];
+		check("네 형식 예시가 다 있음", blocks.map((m) => m[1]).join() === "mimic-kakao,mimic-eta,mimic-dc,mimic-twitter");
+		const k = parseKakao(blocks[0][2]);
+		check("카톡 예시가 제대로 읽힘", k[0].kind === "date" && k.some((x: any) => x.kind === "notice") && k.some((x: any) => x.kind === "msg" && x.mine));
+		const e = parseBoard(blocks[1][2]);
+		check("에타 예시가 제대로 읽힘", e.title !== "" && e.counts.length === 3 && e.comments[0].replies[0].writer);
+		const t = parseTwitter(blocks[3][2]);
+		check("트위터 예시가 제대로 읽힘", t.main?.who.handle === "minji" && t.main?.quote?.who?.handle === "school_cafe" && t.replies.length === 1);
+		const memoEx = /```text\n([\s\S]*?)\n```/.exec(String(note.data))![1];
+		check("메모장 예시도 읽힘", parseMemo(memoEx.split("\n")).some((x: any) => x.kind === "memo" && x.name === "민지"));
 	}
 
 	console.log("1.7.0: 글꼴 담기·스니펫");

@@ -2,11 +2,12 @@ import {
 	App, Editor, MarkdownPostProcessorContext, MarkdownView, Modal, Notice, Platform, Plugin, PluginSettingTab, Setting, TAbstractFile, TFile, TFolder, TextComponent, addIcon, normalizePath,
 } from "obsidian";
 import { BLOCK_SKINS, Clock, MemoItem, SKINS, Skin, TEMPLATES, blockName, findBlockLine, parseMemo, templateInsert } from "./parse";
+import { GUIDE_NAME, guideText } from "./guide";
 import { DEFAULT_GROUP, PEOPLE_FOLDER, PeopleStore, isPeoplePath } from "./people";
 import { Look, renderBlock, renderMemoSection } from "./render";
 import {
 	BUNDLE_PARTS, Bundle, BundlePart, FONT_EXT, IMAGE_EXT, LookValues, Mode, Person, SnippetFont, Theme, bundleParts, bundleText, cleanLook, cleanPeople,
-	decodeDataUrl, decodeFontUrl, defaultLook, emptyBundle, fileFamily, fontCss, fontDataUrl, readBundle, readThemeFile, safeName, scopeCss, snippetFonts,
+	SCALES, WIDTHS, decodeDataUrl, decodeFontUrl, defaultLook, emptyBundle, fileFamily, fontCss, fontDataUrl, readBundle, readThemeFile, safeName, scopeCss, snippetFonts,
 	themeLabel,
 } from "./themes";
 
@@ -224,6 +225,23 @@ export default class Mimic extends Plugin {
 			name: "사과의 메모장 틀 넣기",
 			editorCallback: (editor: Editor) => insertText(editor, this.template("memo")),
 		});
+		this.addCommand({
+			id: "make-guide",
+			name: "사용법 노트 만들기",
+			callback: () => void this.makeGuide(),
+		});
+	}
+
+	/** 예시가 든 사용법 노트를 볼트 맨 위에 만들고 엶 (같은 이름이 있으면 번호) */
+	async makeGuide(): Promise<string> {
+		let path = `${GUIDE_NAME}.md`;
+		for (let n = 2; this.app.vault.getAbstractFileByPath(path); n++) path = `${GUIDE_NAME} ${n}.md`;
+		await this.app.vault.create(path, guideText());
+		const file = this.app.vault.getAbstractFileByPath(path);
+		const leaf: any = (this.app.workspace as any).getLeaf?.(true);
+		if (leaf && file instanceof TFile) await leaf.openFile(file, { state: { mode: "preview" } });
+		(this.app as any).setting?.close?.();
+		return path;
 	}
 
 	openSettings() {
@@ -336,6 +354,7 @@ export default class Mimic extends Plugin {
 		return {
 			mode: l.mode, font: fontCss(l.font), bg: l.bg, transparent: l.transparent, bubble: l.bubble,
 			mine: l.mine, other: l.other, memo: l.memo, rule: l.rule, showOthers: l.showOthers, people,
+			width: l.width, scale: l.scale,
 		};
 	}
 
@@ -1008,6 +1027,38 @@ class MimicSettingTab extends PluginSettingTab {
 		if (redraw || before !== skins.map((x) => this.plugin.settings.skins[x].theme).join()) this.display();
 	}
 
+	/** 너비·배율 (여러 탭이면 값이 다를 때 '탭마다 다름') */
+	private sizeSettings(el: HTMLElement, skins: Skin[]) {
+		const pl = this.plugin;
+		const looks = skins.map((x) => pl.settings.skins[x].look);
+		const ws = looks.map((l) => l.width);
+		const sameW = ws.every((v) => v === ws[0]);
+		new Setting(el)
+			.setName("너비")
+			.setDesc("짤이 넓어질 수 있는 최대 너비입니다. 노트 폭보다 넓어지지는 않습니다.")
+			.addDropdown((d) => {
+				for (const w of WIDTHS) d.addOption(w, w === "" ? "기본 (400px)" : w === "full" ? "꽉 차게" : `${w}px`);
+				if (!sameW) d.addOption("@mixed", "탭마다 다름");
+				if (sameW && !WIDTHS.includes(ws[0])) d.addOption(ws[0], `${ws[0]}px`);
+				d.setValue(sameW ? ws[0] : "@mixed").onChange(async (v) => {
+					if (v !== "@mixed") await this.set(skins, "width", v, skins.length > 1);
+				});
+			});
+		const ss = looks.map((l) => String(l.scale));
+		const sameS = ss.every((v) => v === ss[0]);
+		new Setting(el)
+			.setName("배율")
+			.setDesc("글자·사진·여백이 같은 비율로 커지거나 작아집니다. 배율을 올리면 너비도 같이 넓어집니다.")
+			.addDropdown((d) => {
+				for (const n of SCALES) d.addOption(String(n), n === 100 ? "100% (기본)" : `${n}%`);
+				if (!sameS) d.addOption("@mixed", "탭마다 다름");
+				if (sameS && !SCALES.includes(Number(ss[0]))) d.addOption(ss[0], `${ss[0]}%`);
+				d.setValue(sameS ? ss[0] : "@mixed").onChange(async (v) => {
+					if (v !== "@mixed") await this.set(skins, "scale", Number(v), skins.length > 1);
+				});
+			});
+	}
+
 	/** 테마 칸: 시스템·라이트·다크·저장한 테마·사용자 설정 */
 	private themeSetting(el: HTMLElement, skins: Skin[]) {
 		const pl = this.plugin;
@@ -1115,6 +1166,12 @@ class MimicSettingTab extends PluginSettingTab {
 					await this.set(all, "transparent", v === "on", true);
 				});
 			});
+		this.sizeSettings(el, all);
+		new Setting(el).setName("사용법").setHeading();
+		new Setting(el)
+			.setName("사용법 노트 만들기")
+			.setDesc("형식마다 쓰는 법과 예시가 든 노트를 볼트 맨 위에 만들고 엽니다. 명령 팔레트에서도 만들 수 있습니다.")
+			.addButton((b) => b.setButtonText("만들기").onClick(() => void pl.makeGuide()));
 		new Setting(el).setName("고마운 분들").setDesc(THANKS).setHeading();
 	}
 
@@ -1140,6 +1197,7 @@ class MimicSettingTab extends PluginSettingTab {
 		new Setting(el)
 			.setName("배경 없음")
 			.addToggle((t) => t.setValue(l.transparent).onChange((v) => this.set(one, "transparent", v)));
+		this.sizeSettings(el, one);
 
 		if (skin === "kakao") {
 			new Setting(el)

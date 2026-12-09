@@ -301,6 +301,8 @@ export interface Look {
 	rule?: string; // 메모장 줄 색
 	showOthers?: boolean; // 메모장: 상대 프로필·이름 보이기
 	people?: Record<string, string>; // 메모장: 이름 → 말풍선 색
+	width?: string; // "" 기본 · "full" 꽉 차게 · 숫자(px)
+	scale?: number; // 배율(%)
 }
 
 /** 말풍선 색 위에 올릴 글자색 (밝은 색엔 검정, 어두운 색엔 흰색) */
@@ -323,6 +325,10 @@ function frame(skin: Skin, card: HTMLElement, look: Look): HTMLElement {
 	if (skin === "memo") wrap.classList.add(`is-${look.bubble || "round"}`);
 	if (look.bg) card.style.setProperty("--mimic-bg-user", look.bg);
 	if (look.font) card.style.setProperty("--mimic-font", look.font);
+	if (look.width === "full") card.style.setProperty("--mimic-width", "100%");
+	else if (look.width && /^\d+$/.test(look.width)) card.style.setProperty("--mimic-width", `${look.width}px`);
+	// zoom: 글자·사진·여백을 한꺼번에. 너비도 같이 커지지만 노트 폭을 넘지는 않음
+	if (look.scale && look.scale !== 100) (card.style as any).zoom = String(look.scale / 100);
 	const pre = skin === "kakao" ? "--mk" : skin === "memo" ? "--mm" : "";
 	if (pre && look.mine) {
 		card.style.setProperty(`${pre}-mine`, look.mine);

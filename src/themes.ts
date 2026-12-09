@@ -17,7 +17,12 @@ export interface LookValues {
 	memo: string; // 메모장 상자 색
 	rule: string; // 메모장 줄 색
 	showOthers: boolean; // 메모장: 상대 프로필·이름 보이기
+	width: string; // 짤 최대 너비: "" 기본(400px) · "full" 꽉 차게 · 숫자(px)
+	scale: number; // 배율(%): 글자·사진·여백이 같이 커지고 작아짐
 }
+
+export const WIDTHS = ["", "500", "600", "800", "full"];
+export const SCALES = [70, 80, 90, 100, 110, 120, 130, 140, 150, 160];
 
 export function defaultLook(skin: Skin): LookValues {
 	return {
@@ -33,10 +38,12 @@ export function defaultLook(skin: Skin): LookValues {
 		memo: "",
 		rule: "",
 		showOthers: false,
+		width: "",
+		scale: 100,
 	};
 }
 
-const STR = ["font", "bg", "css", "avatar", "bubble", "mine", "other", "memo", "rule"] as const;
+const STR = ["font", "bg", "css", "avatar", "bubble", "mine", "other", "memo", "rule", "width"] as const;
 
 /** 밖에서 온 값(저장 파일·남의 테마)을 형식에 맞게 걸러서 기본값 위에 얹음 */
 export function cleanLook(skin: Skin, raw: any): LookValues {
@@ -46,6 +53,8 @@ export function cleanLook(skin: Skin, raw: any): LookValues {
 	for (const k of STR) if (typeof raw[k] === "string") l[k] = raw[k];
 	if (typeof raw.transparent === "boolean") l.transparent = raw.transparent;
 	if (typeof raw.showOthers === "boolean") l.showOthers = raw.showOthers;
+	if (l.width !== "full" && !/^\d{2,4}$/.test(l.width)) l.width = "";
+	if (typeof raw.scale === "number" && raw.scale >= 50 && raw.scale <= 200) l.scale = Math.round(raw.scale);
 	const shapes = skin === "memo" ? ["round", "outline", "folded"] : skin === "kakao" ? ["fill", "outline"] : [""];
 	if (!shapes.includes(l.bubble)) l.bubble = shapes[0];
 	return l;

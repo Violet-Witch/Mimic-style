@@ -94,4 +94,20 @@ tabs.style.width = "340px";
 tabs.innerHTML = '<div class="mimic-tabs">' + ["전체", "카톡", "에타", "디씨", "트위터", "사과의 메모장"].map((t) => `<button class="mimic-tab" style="font-size:16px">${t}</button>`).join("") + "</div>";
 document.body.appendChild(tabs);
 mode("embed", '<div class="markdown-source-view mod-cm6 is-live-preview"><div class="markdown-embed"><div class="markdown-preview-view"><div class="slot"></div></div></div></div>');
+// 너비·배율: 700px 칸 안에 기본 / 600px / 꽉 차게+130% / 폰 폭 340px에 150%
+const sizes = document.createElement("div");
+sizes.id = "sizes";
+sizes.style.cssText = "display:flex;flex-direction:column;gap:12px;padding:16px;background:#fff;width:700px";
+document.body.appendChild(sizes);
+const size = (id: string, w: number, lk: any) => {
+	const host = document.createElement("div");
+	host.id = id;
+	host.style.width = w + "px";
+	host.appendChild(renderBlock("kakao", "민지: 크기 확인 (오후 3:12)\n나: 응 (오후 3:13)", ctx, lk));
+	sizes.appendChild(host);
+};
+size("size-base", 700, {});
+size("size-600", 700, { width: "600" });
+size("size-full", 700, { width: "full", scale: 130 });
+size("size-phone", 340, { scale: 150 });
 (window as any).done = true;
