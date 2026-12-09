@@ -1008,18 +1008,66 @@ export function pickFile(accept: string): Promise<File | null> {
 
 /**
  * 여러 개를 한 번에 고를 수 있는 파일 고르기 창.
- * 폰에서는 하나만: 안드로이드 파일 창이 여러 개 고르기 모드에서 로딩만 돌고 안 열리는 일이 있음
+ * 컴퓨터는 옵시디언(Electron) 자체 열기 창을 씀: 페이지의 <input type=file> 창이 어떤 PC에서는 로딩만 돌고 안 열려서.
+ * 그 창을 못 쓰면(폰 등) <input type=file>
  */
-export function pickFiles(accept: string, multiple = true): Promise<File[]> {
+export async function pickFiles(accept: string, multiple = true): Promise<File[]> {
+	const native = await pickNative(accept, multiple);
+	if (native) return native;
 	return new Promise((resolve) => {
 		if (typeof document === "undefined" || !document.createElement) return resolve([]);
 		const input = document.createElement("input");
 		input.type = "file";
 		input.accept = accept;
-		input.multiple = multiple && !Platform.isMobile;
+		input.multiple = multiple;
 		input.onchange = () => resolve(Array.from(input.files ?? []));
 		input.click();
 	});
+}
+
+const IMAGE_PICK_EXT = ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "svg"];
+const MIME_BY_EXT: Record<string, string> = {
+	json: "application/json", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif",
+	webp: "image/webp", avif: "image/avif", bmp: "image/bmp", svg: "image/svg+xml",
+};
+
+/** 컴퓨터 앱의 열기 창으로 고르고 파일로 읽음. 그 창을 쓸 수 없으면 null, 취소하면 [] */
+async function pickNative(accept: string, multiple: boolean): Promise<File[] | null> {
+	if (!Platform.isDesktopApp) return null;
+	let remote: any, fs: any, path: any;
+	try {
+		const req = (window as any).require;
+		remote = req("@electron/remote");
+		fs = req("fs");
+		path = req("path");
+	} catch {
+		return null;
+	}
+	if (!remote?.dialog?.showOpenDialog || !fs?.promises) return null;
+	const image = accept.startsWith("image/");
+	const exts = image ? IMAGE_PICK_EXT : accept.split(",").map((x) => x.trim()).filter((x) => x.startsWith(".")).map((x) => x.slice(1));
+	const filters = [
+		...(exts.length ? [{ name: image ? "사진" : exts.map((x) => "." + x).join(", "), extensions: exts }] : []),
+		{ name: "모든 파일", extensions: ["*"] },
+	];
+	let res: { canceled: boolean; filePaths: string[] };
+	try {
+		res = await remote.dialog.showOpenDialog(remote.getCurrentWindow(), {
+			properties: multiple ? ["openFile", "multiSelections"] : ["openFile"],
+			filters,
+		});
+	} catch {
+		return null;
+	}
+	if (res.canceled || !res.filePaths?.length) return [];
+	const out: File[] = [];
+	for (const p of res.filePaths) {
+		const buf: Uint8Array = await fs.promises.readFile(p);
+		const name: string = path.basename(p);
+		const ext = name.split(".").pop()?.toLowerCase() ?? "";
+		out.push(new File([buf as BlobPart], name, { type: MIME_BY_EXT[ext] ?? "" }));
+	}
+	return out;
 }
 
 /** 커서 자리에 넣음. 줄 중간이면 앞에 줄을 바꿈 */
@@ -2056,9 +2104,7 @@ class ImportModal extends Modal {
 		contentEl.empty();
 		new Setting(contentEl)
 			.setName("기기에서 고르기")
-			.setDesc(Platform.isMobile
-				? "폰에 받아 둔 .json 파일을 바로 고릅니다. 볼트에 넣지 않아도 됩니다. 여러 개를 한 번에 가져오려면 파일을 볼트에 넣고 아래 목록에서 체크합니다."
-				: "컴퓨터에 받아 둔 .json 파일을 바로 고릅니다. 볼트에 넣지 않아도 되고, 여러 개를 한 번에 골라도 됩니다.")
+			.setDesc("폰·컴퓨터에 받아 둔 .json 파일을 바로 고릅니다. 볼트에 넣지 않아도 되고, 여러 개를 한 번에 골라도 됩니다.")
 			.addButton((b) => b.setButtonText("파일 고르기").setCta().onClick(async () => {
 				const list = await pickFiles(".json,application/json");
 				if (list.length === 1) this.open_(await list[0].text(), list[0].name);
