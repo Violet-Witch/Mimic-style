@@ -1181,8 +1181,11 @@ class MimicSettingTab extends PluginSettingTab {
 				}));
 			}
 		}
+		// 설명이 길어서 버튼은 설명 아래 줄에
 		const buttons = new Setting(el)
-			.setDesc(`가져오기는 .json 파일을 고르고(여러 개도 됩니다), 내보내기는 ${THEME_FOLDER} 폴더에 저장합니다. 테마 삭제는 고른 테마를 모든 탭의 목록에서 빼고, 볼트에 있는 그 테마 파일도 휴지통으로 보냅니다.`)
+			.setClass("mimic-below")
+			.setClass("mimic-theme-buttons")
+			.setDesc(`가져오기는 .json 파일을 고릅니다(여러 개도 됩니다). 내보내기는 ${THEME_FOLDER} 폴더에 저장합니다. 테마 삭제는 목록에서 빼고 볼트의 테마 파일도 휴지통으로 보냅니다.`)
 			.addButton((b) => b.setButtonText("가져오기").onClick(() => new ImportModal(this.app, pl, () => this.display()).open()))
 			.addButton((b) => b.setButtonText("내보내기").onClick(() => new ExportModal(this.app, pl, skins.length === 1 ? skins[0] : null).open()))
 			.addButton((b) => b.setButtonText("테마 삭제").onClick(() => new ThemeDeleteModal(this.app, pl, () => {
@@ -1475,7 +1478,10 @@ class MimicSettingTab extends PluginSettingTab {
 		}
 		// 그룹이 하나도 없을 때만: 바로 '기본' 그룹을 만들고 사람 한 명 칸을 엶
 		if (!store.groups.length) {
-			new Setting(el).addButton((b) => b.setButtonText("추가").setCta().onClick(async () => {
+			new Setting(el)
+				.setName("아직 등록한 사람이 없습니다")
+				.setDesc(`추가를 누르면 '${DEFAULT_GROUP}' 그룹이 생기고 사람 칸이 하나 열립니다. 그룹을 먼저 나누려면 위의 그룹 추가를 누릅니다.`)
+				.addButton((b) => b.setButtonText("추가").setCta().onClick(async () => {
 				const g = await store.ensureGroup(DEFAULT_GROUP);
 				(g.people[skin] ??= []).push({ name: "", image: "", color: "" });
 				await store.save(g);
