@@ -566,6 +566,36 @@ export default class Mimic extends Plugin {
 		return bad;
 	}
 
+	/** 이 글꼴 파일을 쓰는 곳: 지금 그 글꼴인 탭 이름, 그 글꼴을 담은 테마 이름 */
+	fontUsers(path: string): { tabs: string[]; themes: string[] } {
+		const v = "file:" + path;
+		return {
+			tabs: SKINS.filter(({ id }) => this.settings.skins[id].look.font === v).map(({ label }) => label),
+			themes: [...new Set(this.settings.themes.filter((t) => Object.values(t.skins).some((l) => l?.font === v)).map((t) => t.name))],
+		};
+	}
+
+	/**
+	 * 글꼴 파일들을 휴지통으로. 그 글꼴을 쓰던 탭은 기본 글꼴로 (저장·가져온 테마를 쓰던 탭은 '사용자 설정').
+	 * 그 글꼴을 담은 테마는 그대로 두니, 고르면 글꼴만 기본으로 보임. 지운 개수
+	 */
+	async removeFontFiles(files: TFile[]): Promise<number> {
+		let n = 0;
+		for (const f of files) {
+			const v = "file:" + f.path;
+			for (const { id } of SKINS) {
+				const k = this.settings.skins[id];
+				if (k.look.font !== v) continue;
+				k.look.font = "";
+				if (!isPreset(k.theme)) k.theme = "custom";
+			}
+			await this.trashFile(f);
+			this.loadedFonts.delete(f.path);
+			n++;
+		}
+		return n;
+	}
+
 	fontFiles(): TFile[] {
 		return this.app.vault.getFiles()
 			.filter((f) => (f.path.startsWith(FONT_FOLDER + "/")) && FONT_EXT.test(f.name))
@@ -1304,6 +1334,13 @@ class MimicSettingTab extends PluginSettingTab {
 
 		new Setting(el).setName("모양").setHeading();
 		this.fontSetting(el, all);
+		new Setting(el)
+			.setName("글꼴 지우기")
+			.setDesc(`${FONT_FOLDER} 폴더의 글꼴 파일을 골라 휴지통으로 보냅니다. 테마와 같이 들어온 글꼴도 여기서 지웁니다.`)
+			.addButton((b) => b.setButtonText("고르기").onClick(() => new FontDeleteModal(this.app, pl, () => {
+				this.typingFont = false;
+				this.display();
+			}).open()));
 		const tr = all.map((x) => pl.settings.skins[x].look.transparent);
 		new Setting(el)
 			.setName("배경 없음")
@@ -1812,6 +1849,57 @@ class ResetModal extends Modal {
 }
 
 /** 저장·가져온 테마를 체크박스로 골라 모든 탭의 목록에서 뺌 (볼트의 테마 파일도 휴지통으로) */
+/** 글꼴 폴더의 글꼴 파일을 체크박스로 골라 휴지통으로 */
+class FontDeleteModal extends Modal {
+	constructor(app: App, private plugin: Mimic, private after: () => void) {
+		super(app);
+	}
+
+	onOpen() {
+		this.titleEl.setText("글꼴 지우기");
+		const { contentEl } = this;
+		const pl = this.plugin;
+		const files = pl.fontFiles();
+		if (!files.length) {
+			contentEl.createEl("p", { cls: "setting-item-description", text: `${FONT_FOLDER} 폴더에 글꼴 파일이 없습니다. 기기에 깔린 글꼴과 스니펫 글꼴은 여기서 지울 수 없습니다.` });
+			return;
+		}
+		contentEl.createEl("p", {
+			cls: "setting-item-description",
+			text: "고른 글꼴 파일을 휴지통으로 보냅니다. 그 글꼴을 쓰던 탭은 기본 글꼴이 되고, 그 글꼴을 담은 테마는 고르면 글꼴만 기본으로 보입니다.",
+		});
+		const pick = new Set<TFile>();
+		let go: any;
+		const list = contentEl.createDiv({ cls: "mimic-checks mimic-file-list" });
+		for (const f of files) {
+			const use = pl.fontUsers(f.path);
+			const size = f.stat?.size ? `${(f.stat.size / 1024 / 1024).toFixed(1)}MB` : "";
+			const where = [use.tabs.length ? `쓰는 탭: ${use.tabs.join(", ")}` : "", use.themes.length ? `담은 테마: ${use.themes.join(", ")}` : ""].filter(Boolean);
+			checkRow(list, f.path.slice(FONT_FOLDER.length + 1), false, (v) => {
+				v ? pick.add(f) : pick.delete(f);
+				go?.setDisabled(!pick.size);
+			}, [size, ...(where.length ? where : ["쓰는 곳 없음"])].filter(Boolean).join(" · "));
+		}
+		new Setting(contentEl)
+			.addButton((b) => b.setButtonText("취소").onClick(() => this.close()))
+			.addButton((b) => {
+				go = b;
+				b.setButtonText("삭제").setWarning().setDisabled(true).onClick(async () => {
+					if (!pick.size) return;
+					const n = await pl.removeFontFiles(files.filter((f) => pick.has(f)));
+					await pl.saveSettings();
+					this.close();
+					this.after();
+					new Notice(`글꼴 ${n}개를 휴지통으로 보냈습니다.`);
+				});
+			});
+	}
+
+	onClose() {
+		this.contentEl.empty();
+	}
+}
+
 class ThemeDeleteModal extends Modal {
 	constructor(app: App, private plugin: Mimic, private after: () => void) {
 		super(app);

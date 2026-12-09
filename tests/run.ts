@@ -768,6 +768,14 @@ body { --text-normal: red; }
 		check("못 담은 글꼴은 이름 그대로", res.theme.skins.dc.font === "name:웹글꼴");
 		const res2 = await other.importBundle(b, "글꼴팩2.json", ["looks"]);
 		check("글꼴 끄고 가져오면 안 풂", res2.fonts === 0 && res2.theme.skins.memo.font === "name:손글씨" && app2.files.length === 2);
+		await other.applyTheme("kakao", res.theme.id);
+		const use = other.fontUsers("fonts/나눔.ttf");
+		check("글꼴 쓰는 곳: 탭과 테마 (같은 이름은 한 번)", use.tabs.join() === "카톡" && use.themes.join() === res.theme.name, use);
+		const nanum = app2.files.find((f: any) => f.path === "fonts/나눔.ttf");
+		const before = app2.files.length;
+		check("글꼴 지우기: 휴지통으로 1개", (await other.removeFontFiles([nanum])) === 1 && app2.files.length === before - 1 && !app2.files.includes(nanum));
+		check("글꼴 지우기: 쓰던 탭은 기본 글꼴, 테마 쓰던 탭은 사용자 설정", other.settings.skins.kakao.look.font === "" && other.settings.skins.kakao.theme === "custom");
+		check("글꼴 지우기: 테마는 그대로", res.theme.skins.kakao.font === "file:fonts/나눔.ttf" && other.settings.themes.includes(res.theme));
 
 		console.log("1.7.0: 공유하기");
 		(Platform as any).isDesktopApp = false;
