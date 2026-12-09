@@ -251,9 +251,15 @@ function put(pl: any, skin: string, list: any[]) {
 		check("고르면 그 모양으로", s.skins.kakao.look.mine === "#00ffaa" && s.skins.kakao.theme === t.id);
 		s.skins.kakao.look.css = ".theme{}";
 		s.skins.kakao.look.avatar = "사진/기본.png";
+		s.skins.kakao.look.transparent = true;
+		s.skins.kakao.look.width = "full";
+		s.skins.kakao.look.showOthers = true;
 		pl.applyTheme("kakao", "dark");
 		check("저장한 테마에서 다크를 고르면 그 테마 모양(CSS 등)은 걷어 내고 다크", s.skins.kakao.look.mine === "" && s.skins.kakao.look.css === "" && s.skins.kakao.look.mode === "dark" && s.skins.kakao.theme === "dark");
-		check("테마를 걷어 내도 기본 프로필 사진은 남음", s.skins.kakao.look.avatar === "사진/기본.png");
+		check("테마를 걷어 내도 기본 프로필 사진·배경 없음·너비·상대 프로필 보이기는 남음", s.skins.kakao.look.avatar === "사진/기본.png" && s.skins.kakao.look.transparent && s.skins.kakao.look.width === "full" && s.skins.kakao.look.showOthers);
+		s.skins.kakao.look.transparent = false;
+		s.skins.kakao.look.width = "";
+		s.skins.kakao.look.showOthers = false;
 		s.skins.kakao.look.css = ".mine{}";
 		pl.applyTheme("kakao", "light");
 		check("시스템·라이트·다크끼리는 밝기만 바꾸고 나머지는 그대로", s.skins.kakao.look.css === ".mine{}" && s.skins.kakao.look.mode === "light");

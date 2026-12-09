@@ -684,10 +684,10 @@ export default class Mimic extends Plugin {
 		if (id === "custom") return;
 		if (isPreset(id)) {
 			// 시스템·라이트·다크끼리 옮길 땐 밝기만. 저장·가져온 테마나 사용자 설정에서 오면
-			// 그 테마의 글꼴·추가 CSS·모양까지 걷어 내고 기본 모양으로 (기본 프로필 사진·글자 크기는 남김)
+			// 그 테마의 글꼴·말풍선 모양·추가 CSS를 기본으로 (기본 프로필 사진·글자 크기·배경 없음·너비·상대 프로필 보이기는 남김)
 			if (!isPreset(k.theme)) {
-				const { avatar, scale } = k.look;
-				k.look = { ...defaultLook(skin), avatar, scale };
+				const { avatar, scale, transparent, width, showOthers } = k.look;
+				k.look = { ...defaultLook(skin), avatar, scale, transparent, width, showOthers };
 			}
 			k.look.mode = id;
 			for (const c of COLOR_KEYS) k.look[c] = "";
