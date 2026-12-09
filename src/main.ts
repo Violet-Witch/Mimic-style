@@ -1091,7 +1091,9 @@ async function pickNative(accept: string, multiple: boolean): Promise<File[] | n
 	];
 	let res: { canceled: boolean; filePaths: string[] };
 	try {
-		res = await remote.dialog.showOpenDialog(remote.getCurrentWindow(), {
+		// 지금 보고 있는 창(따로 뜬 설정 창 등)에 붙여야 닫은 뒤 그 창이 앞에 남음
+		const owner = remote.BrowserWindow?.getFocusedWindow?.() ?? remote.getCurrentWindow();
+		res = await remote.dialog.showOpenDialog(owner, {
 			properties: multiple ? ["openFile", "multiSelections"] : ["openFile"],
 			filters,
 		});
