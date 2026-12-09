@@ -400,12 +400,13 @@ export default class Mimic extends Plugin {
 		editor.focus();
 	}
 
-	/** 사진 주소: 그 탭에 등록한 사람(트위터는 @ 있든 없든) → 없으면 그 탭의 기본 프로필 사진 → 없으면 null(사람 모양) */
+	/** 사진 주소: 그 탭에 등록한 사람(트위터는 @ 있든 없든, 에타는 익명·익명1·글쓴이) → 없으면 그 탭의 기본 프로필 사진 → 없으면 null(사람 모양) */
 	avatarUrl(skin: Skin, key: string, sourcePath: string): string | null {
 		const k = this.settings.skins[skin];
 		const norm = (s: string) => s.trim().replace(/^@/, "");
 		const want = norm(key);
-		const own = want && skin !== "eta" ? this.people.find(skin, want)?.image ?? "" : "";
+		// 에타 글쓴이 댓글은 짤에 '익명(글쓴이)'로 나오지만 '글쓴이'로 적어도 찾음
+		const own = !want ? "" : this.people.find(skin, want)?.image || (skin === "eta" && want === "익명(글쓴이)" ? this.people.find(skin, "글쓴이")?.image : "") || "";
 		return (own && this.imageUrl(own, sourcePath)) || this.imageUrl(k.look.avatar, sourcePath);
 	}
 
@@ -915,7 +916,7 @@ export default class Mimic extends Plugin {
 }
 
 /** 사람 목록이 있는 탭 */
-export const hasPeople = (s: Skin) => s === "kakao" || s === "twitter" || s === "memo";
+export const hasPeople = (s: Skin) => s !== "dc";
 
 /** 추가 CSS 칸 예시 */
 const CSS_HINT: Record<Skin, string> = {
@@ -1231,8 +1232,7 @@ class MimicSettingTab extends PluginSettingTab {
 			this.imageInput(st, l.avatar.startsWith("data:") ? "" : l.avatar, pl.imageDir() ? "기본" : "사진/기본.png", () => "기본", async (v) => {
 				await this.set(one, "avatar", v);
 				st.setDesc(status());
-			});
-			st.addExtraButton((b) => b.setIcon("rotate-ccw").setTooltip("되돌리기").onClick(() => this.set(one, "avatar", "", true)));
+			}, () => this.set(one, "avatar", "", true));
 		}
 		const css = new Setting(el).setName("추가 CSS").setClass("mimic-template");
 		const cssState = () => (pl.updateCss().includes(skin)
@@ -1259,7 +1259,7 @@ class MimicSettingTab extends PluginSettingTab {
 		}
 		const tpl = new Setting(el)
 			.setName("내 틀")
-			.setDesc("{날짜}, {시간}은 넣는 순간의 날짜와 시간으로 바뀝니다. 영어로는 {date}, {time}, {day}(요일). 하나씩 쓰려면 {YYYY} {YY} {MM} {M} {DD} {D} {요일} {HH} {H} {mm}")
+			.setDesc("틀 넣기 명령으로 들어가는 글입니다. {날짜} {시간} {요일}은 넣는 순간의 날짜·시간·요일로 바뀝니다. 영어는 {date} {time} {day}를 씁니다. 숫자만 따로 쓰려면 {YYYY} {YY} {MM} {M} {DD} {D} {HH} {H} {mm}을 씁니다. 칸마다 예시는 사용법 노트에 있습니다.")
 			.setClass("mimic-template");
 		tpl.addExtraButton((b) => b.setIcon("rotate-ccw").setTooltip("되돌리기").onClick(async () => {
 			k.template = "";
@@ -1295,9 +1295,11 @@ class MimicSettingTab extends PluginSettingTab {
 		const store = pl.people;
 		new Setting(el)
 			.setName(skin === "memo" ? "사람" : "프로필 사진")
-			.setDesc((skin === "twitter"
-				? "아이디(또는 이름)와 사진을 짝지어 둡니다. 사진 칸 옆 버튼으로 기기의 사진을 가져오거나, 칸에 사진을 끌어다 놓을 수 있습니다."
-				: skin === "memo" ? "이름마다 말풍선 색과 프로필 사진을 정합니다. 사진 칸 옆 버튼으로 기기의 사진을 가져올 수 있습니다." : "이름과 사진을 짝지어 둡니다. 사진 칸 옆 버튼으로 기기의 사진을 가져오거나, 칸에 사진을 끌어다 놓을 수 있습니다.")
+			.setDesc((skin === "twitter" ? "아이디(또는 이름)와 사진을 짝지어 둡니다."
+				: skin === "eta" ? "짤에 보이는 이름(익명, 익명1, 익명2…)과 사진을 짝지어 둡니다. 글쓴이 댓글은 '글쓴이'로 적습니다. 등록하지 않은 이름은 기본 프로필 사진을 씁니다."
+				: skin === "memo" ? "이름마다 말풍선 색과 프로필 사진을 정합니다."
+				: "이름과 사진을 짝지어 둡니다.")
+				+ " 사진 칸 옆 버튼으로 기기의 사진을 가져오거나, 칸에 사진을 끌어다 놓을 수 있습니다."
 				+ ` 그룹마다 볼트의 ${PEOPLE_FOLDER} 폴더에 파일로 저장되어 기기끼리 동기화됩니다. 같은 이름이 여러 그룹에 있으면 위쪽 그룹이 쓰입니다.`)
 			.setHeading();
 		const redraw = () => this.display();
@@ -1338,7 +1340,7 @@ class MimicSettingTab extends PluginSettingTab {
 					pl.rerender();
 				};
 				row.setDesc(status());
-				row.addText((t) => t.setPlaceholder(skin === "twitter" ? "@아이디" : "이름").setValue(p.name).onChange(async (v) => { p.name = v; await save(); }));
+				row.addText((t) => t.setPlaceholder(skin === "twitter" ? "@아이디" : skin === "eta" ? "익명1" : "이름").setValue(p.name).onChange(async (v) => { p.name = v; await save(); }));
 				if (skin === "memo") {
 					row.addColorPicker((c) => c.setValue(p.color || defaultColor("memo", "other", k.look.mode)).onChange(async (v) => { p.color = v; await save(); }));
 				}
@@ -1374,16 +1376,38 @@ class MimicSettingTab extends PluginSettingTab {
 		}));
 	}
 
-	/** 사진 칸: 직접 쓰기 + 가져오기 버튼 + 끌어다 놓기 (기기 파일은 이름을 물어서 사진 폴더에 저장) */
-	private imageInput(row: Setting, value: string, placeholder: string, hint: () => string, set: (v: string) => Promise<void>) {
+	/**
+	 * 사진 칸: 미리보기 + 직접 쓰기 + 가져오기 버튼(+ 되돌리기)을 한 덩어리로 붙여 둠.
+	 * 끌어다 놓기도 됨 (기기 파일은 이름을 물어서 사진 폴더에 저장)
+	 */
+	private imageInput(row: Setting, value: string, placeholder: string, hint: () => string, set: (v: string) => Promise<void>, reset?: () => Promise<void>) {
 		let text: TextComponent | null = null;
+		const field: HTMLElement | undefined = (row as any).controlEl?.createDiv?.({ cls: "mimic-image-field" });
+		const thumb: HTMLElement | undefined = field?.createDiv({ cls: "mimic-image-thumb" });
+		const preview = (v: string) => {
+			if (!thumb) return;
+			thumb.empty();
+			const url = this.plugin.imageUrl(v);
+			if (url) thumb.createEl("img", { attr: { src: url, alt: "" } });
+			thumb.toggleClass("is-empty", !url);
+		};
+		preview(value);
+		const update = async (v: string) => {
+			preview(v);
+			await set(v);
+		};
 		const put = async (v: string) => {
 			text?.setValue(v);
-			await set(v);
+			await update(v);
+		};
+		/** 방금 controlEl 끝에 붙은 요소를 묶음 안으로 옮김 */
+		const adopt = (e: HTMLElement | undefined) => {
+			if (field && e) field.appendChild(e);
 		};
 		row.addText((t) => {
 			text = t;
-			t.setPlaceholder(placeholder).setValue(value).onChange((v) => set(v.trim()));
+			adopt(t.inputEl);
+			t.setPlaceholder(placeholder).setValue(value).onChange((v) => update(v.trim()));
 			const input: any = t.inputEl;
 			input?.addEventListener?.("dragover", (e: DragEvent) => e.preventDefault());
 			input?.addEventListener?.("drop", (e: DragEvent) => {
@@ -1401,10 +1425,19 @@ class MimicSettingTab extends PluginSettingTab {
 				}
 			});
 		});
-		row.addExtraButton((b) => b.setIcon("image-plus").setTooltip("사진 가져오기").onClick(async () => {
-			const f = await pickFile("image/*");
-			if (f) this.takeImage(f, hint(), put);
-		}));
+		row.addExtraButton((b) => {
+			adopt((b as any).extraSettingsEl);
+			b.setIcon("image-plus").setTooltip("사진 가져오기").onClick(async () => {
+				const f = await pickFile("image/*");
+				if (f) this.takeImage(f, hint(), put);
+			});
+		});
+		if (reset) {
+			row.addExtraButton((b) => {
+				adopt((b as any).extraSettingsEl);
+				b.setIcon("rotate-ccw").setTooltip("되돌리기").onClick(() => void reset());
+			});
+		}
 	}
 
 	/** 기기에서 고른 그림: 이름을 물어서 사진 폴더에 저장하고 칸을 채움 */

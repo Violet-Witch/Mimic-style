@@ -186,6 +186,9 @@ function put(pl: any, skin: string, list: any[]) {
 		check("기본 프로필 사진이 있으면 그것", pl.avatarUrl("kakao", "모름", "") === "app://vault/사진/기본.png" && pl.avatarUrl("kakao", "민지", "") === "app://vault/사진/민지.png");
 		s.skins.eta.look.avatar = "data:image/png;base64,AAAA";
 		check("테마에 담긴 그림은 그대로", pl.avatarUrl("eta", "익명1", "") === "data:image/png;base64,AAAA");
+		put(pl, "eta", [{ name: "익명1", image: "사진/민지.png", color: "" }, { name: "글쓴이", image: "사진/yupi.jpg", color: "" }]);
+		check("에타: 익명 번호로 사진, 글쓴이는 '글쓴이'로", pl.avatarUrl("eta", "익명1", "") === "app://vault/사진/민지.png" && pl.avatarUrl("eta", "익명(글쓴이)", "") === "app://vault/사진/yupi.jpg" && pl.avatarUrl("eta", "익명2", "") === "data:image/png;base64,AAAA");
+		put(pl, "eta", []);
 		check("탭마다 따로", pl.avatarUrl("twitter", "민지", "") === null);
 		check("글꼴 폴더의 글꼴 파일만", pl.fontFiles().map((f: any) => f.path).join() === "fonts/나눔.ttf");
 

@@ -7,7 +7,7 @@ export const PEOPLE_FOLDER = "mimic-people";
 export const PEOPLE_MARK = "mimic-people";
 /** 그룹이 하나도 없을 때 사람을 넣는 그룹 (옛 설정 속 사람도 여기로 옮김) */
 export const DEFAULT_GROUP = "기본";
-export const PEOPLE_SKINS: Skin[] = ["kakao", "twitter", "memo"];
+export const PEOPLE_SKINS: Skin[] = ["kakao", "eta", "twitter", "memo"];
 
 export interface PeopleGroup {
 	name: string; // 파일 이름 (확장자 빼고). 탐색기에서 파일 이름을 바꾸면 그룹 이름도 바뀜

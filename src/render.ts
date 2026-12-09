@@ -133,6 +133,7 @@ export function fakeIp(seed: string): string {
 
 function etaComment(parent: HTMLElement, c: BoardComment, label: string, reply: boolean, ctx: RenderContext) {
 	const box = el(parent, "div", `mimic-eta-comment${reply ? " is-reply" : ""}`);
+	named(box, label);
 	if (reply) svg(box, "mimic-eta-reply-arrow", '<path d="M6 4v8h12M14 8l4 4-4 4"/>');
 	const inner = el(box, "div", "mimic-eta-comment-inner");
 	const head = el(inner, "div", "mimic-eta-comment-head");
@@ -145,6 +146,7 @@ function etaComment(parent: HTMLElement, c: BoardComment, label: string, reply: 
 export function renderEta(p: BoardPost, ctx: RenderContext): HTMLElement {
 	const root = el(null, "div", "mimic mimic-eta");
 	const head = el(root, "div", "mimic-eta-head");
+	named(head, "익명");
 	avatar(head, "mimic-eta-avatar", ctx.avatar("익명"));
 	el(head, "span", "mimic-eta-name", "익명");
 	if (p.title) el(root, "div", "mimic-eta-title", p.title);
