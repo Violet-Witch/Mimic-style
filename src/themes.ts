@@ -113,17 +113,16 @@ export function mergePeople(list: Person[], add: Person[]): Person[] {
 export interface Theme {
 	id: string;
 	name: string;
-	file: string; // 가져온 파일 이름 (내가 저장한 테마면 "")
+	file: string; // 테마 파일 경로 (mimic-themes/…). 2.7까지 설정 안에 있던 테마는 가져온 파일 이름, 내가 저장했으면 ""
 	skins: Partial<Record<Skin, LookValues>>;
 	people?: Partial<Record<Skin, Person[]>>; // 테마를 고르면 그 탭 사람 목록에 더해짐
 }
 
-/** 드롭다운에 보일 이름 */
 /** 고르기 칸에 보일 이름. 이름만 쓰고, 같은 목록에 같은 이름이 또 있을 때만 파일 이름을 붙여 구별 */
 export function themeLabel(t: Theme, list: Theme[] = []): string {
 	const twin = list.some((x) => x !== t && x.name === t.name);
 	if (!twin) return t.name;
-	return t.file ? `${t.name} (${t.file.replace(/\.json$/i, "")})` : `${t.name} (내 테마)`;
+	return t.file ? `${t.name} (${t.file.replace(/^.*\//, "").replace(/\.json$/i, "")})` : `${t.name} (내 테마)`;
 }
 
 // ── 테마(묶음) 파일 ─────────────────────────────────────
@@ -241,7 +240,7 @@ export function readBundle(text: string, fileName: string, skins: Skin[]): Bundl
 		return null;
 	}
 	if (!o || o.type !== THEME_MARK) return null;
-	const b = emptyBundle(typeof o.name === "string" && o.name.trim() ? o.name.trim() : fileName.replace(/\.json$/i, ""));
+	const b = emptyBundle(typeof o.name === "string" && o.name.trim() ? o.name.trim() : fileName.replace(/^.*\//, "").replace(/\.json$/i, ""));
 	const obj = (x: any) => (x && typeof x === "object" ? x : {});
 	for (const s of skins) {
 		if (obj(o.skins)[s]) b.looks[s] = cleanLook(s, o.skins[s]);
@@ -265,11 +264,13 @@ export function readBundle(text: string, fileName: string, skins: Skin[]): Bundl
 	return bundleParts(b).length ? b : null;
 }
 
-/** 테마 파일 읽기 (겉모양만). 미믹 테마가 아니거나 겉모양이 없으면 null */
+/** 테마 파일 읽기: 겉모양과, 겉모양과 같이 든 사람(테마를 고르면 더해짐). 미믹 테마가 아니거나 겉모양이 없으면 null */
 export function readThemeFile(text: string, fileName: string, skins: Skin[], id: string): Theme | null {
 	const b = readBundle(text, fileName, skins);
 	if (!b || !Object.keys(b.looks).length) return null;
-	return { id, name: b.name, file: fileName, skins: b.looks };
+	const t: Theme = { id, name: b.name, file: fileName, skins: b.looks };
+	if (Object.keys(b.people).length) t.people = b.people;
+	return t;
 }
 
 /** data: 주소 → 바이트와 확장자 (그림이 아니면 null) */

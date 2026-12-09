@@ -17,7 +17,7 @@ export type { Person } from "./themes";
 
 interface SkinSettings {
 	look: LookValues;
-	theme: string; // "system"·"light"·"dark" 기본색 · "custom" 사용자 설정 · 저장한 테마 id
+	theme: string; // "system"·"light"·"dark" 기본색 · "custom" 사용자 설정 · 테마 파일 경로 (2.7까지는 설정 속 테마 id)
 	template: string; // 비면 기본 틀
 	clock: Clock;
 }
@@ -25,7 +25,8 @@ interface SkinSettings {
 export interface Settings {
 	tab: Skin | "all";
 	skins: Record<Skin, SkinSettings>;
-	themes: Theme[];
+	/** 2.7까지 설정 안에 있던 테마. 볼트가 열리면 테마 폴더의 파일로 옮기고 비움 */
+	legacyThemes: Theme[];
 	memoScope: string[]; // 사과의 메모장으로 볼 폴더·파일
 	imageFolder: string; // 사진 폴더: 정해 두면 파일 이름만 써도 여기서 먼저 찾음 (비면 볼트 전체)
 	hideThemeFolder: boolean; // 파일 탐색기에서 테마 폴더 숨기기 (폴더·파일은 그대로라 동기화·가져오기는 됨)
@@ -36,6 +37,10 @@ export interface Settings {
 }
 
 export const THEME_FOLDER = "mimic-themes";
+/** 내보낸 파일을 두는 곳 (테마 폴더 바로 안이 아니라서 테마 목록에는 안 나옴) */
+export const EXPORT_FOLDER = `${THEME_FOLDER}/내보내기`;
+/** 테마 파일인지: 테마 폴더 바로 안의 .json */
+export const isThemePath = (p: string) => p.startsWith(THEME_FOLDER + "/") && !p.slice(THEME_FOLDER.length + 1).includes("/") && /\.json$/i.test(p);
 /** 사진 폴더를 안 정했을 때 가져온 사진을 넣는 곳 */
 export const IMAGE_FALLBACK_FOLDER = "mimic-images";
 
@@ -63,7 +68,7 @@ const presetOf = (l: LookValues): string => (noColors(l) ? l.mode : "custom");
 export function defaults(): Settings {
 	const skins = {} as Record<Skin, SkinSettings>;
 	for (const { id } of SKINS) skins[id] = skinDefaults(id);
-	return { tab: "kakao", skins, themes: [], memoScope: [], imageFolder: "", hideThemeFolder: true, hideFontFolder: false, hidePeopleFolder: true, legacyPeople: {} };
+	return { tab: "kakao", skins, legacyThemes: [], memoScope: [], imageFolder: "", hideThemeFolder: true, hideFontFolder: false, hidePeopleFolder: true, legacyPeople: {} };
 }
 
 const people = cleanPeople;
@@ -80,8 +85,9 @@ export function loadSettings(saved: any): Settings {
 	if (typeof saved.hidePeopleFolder === "boolean") s.hidePeopleFolder = saved.hidePeopleFolder;
 	const keepOld = (id: Skin, list: Person[]) => { if (list.length) s.legacyPeople[id] = list; };
 	for (const { id } of SKINS) keepOld(id, people(saved.legacyPeople?.[id], id));
-	if (Array.isArray(saved.themes)) {
-		for (const t of saved.themes) {
+	const oldThemes = Array.isArray(saved.legacyThemes) ? saved.legacyThemes : saved.themes;
+	if (Array.isArray(oldThemes)) {
+		for (const t of oldThemes) {
 			if (!t || typeof t.id !== "string" || typeof t.name !== "string") continue;
 			const skins: Theme["skins"] = {};
 			const ppl: NonNullable<Theme["people"]> = {};
@@ -92,7 +98,7 @@ export function loadSettings(saved: any): Settings {
 			}
 			const theme: Theme = { id: t.id, name: t.name, file: typeof t.file === "string" ? t.file : "", skins };
 			if (Object.keys(ppl).length) theme.people = ppl;
-			s.themes.push(theme);
+			s.legacyThemes.push(theme);
 		}
 	}
 	const isNew = SKINS.some(({ id }) => saved.skins?.[id]?.look);
@@ -103,7 +109,7 @@ export function loadSettings(saved: any): Settings {
 			k.look = cleanLook(id, old.look);
 			k.theme = typeof old.theme === "string" ? old.theme : "";
 			if (k.theme === "") k.theme = presetOf(k.look); // 1.2.0의 '기본'
-			else if (!isPreset(k.theme) && k.theme !== "custom" && !s.themes.some((t) => t.id === k.theme && t.skins[id])) k.theme = "custom";
+			else if (!isPreset(k.theme) && k.theme !== "custom" && !isThemePath(k.theme) && !s.legacyThemes.some((t) => t.id === k.theme && t.skins[id])) k.theme = "custom";
 			k.template = typeof old.template === "string" ? old.template : "";
 			k.clock = old.clock === "24" ? "24" : "12";
 			keepOld(id, people(old.people));
@@ -166,6 +172,11 @@ export default class Mimic extends Plugin {
 	settings!: Settings;
 	/** 사람 그룹 (볼트의 사람 폴더 파일들) */
 	people!: PeopleStore;
+	/** 테마 폴더의 테마 파일들 (볼트에서 읽음) */
+	themes: Theme[] = [];
+	private themesReady = false;
+	/** 내가 테마 폴더에 쓴 글. 바뀌었다는 알림이 이것과 같으면 다시 읽지 않음 */
+	private themeWrites = new Map<string, string>();
 	private settingTab: MimicSettingTab | null = null;
 	installedFonts: string[] = []; // 컴퓨터에 설치된 글꼴 (불러왔을 때만)
 	snippetFontList: SnippetFont[] = []; // 스니펫 CSS의 @font-face (설정 화면을 열 때 읽음)
@@ -207,14 +218,27 @@ export default class Mimic extends Plugin {
 		}
 
 		// 사람 그룹: 볼트가 다 읽힌 뒤 불러오고, 다른 기기에서 바뀌어 들어오면 다시 읽음
+		// 테마도 볼트가 다 읽힌 뒤 테마 폴더에서 읽고, 2.7까지 설정 안에 있던 테마는 파일로 옮김
 		const ws: any = this.app.workspace;
-		if (ws.onLayoutReady) ws.onLayoutReady(() => void this.loadPeople());
-		else await this.loadPeople();
+		const ready = async () => {
+			await this.loadPeople();
+			try {
+				await this.loadThemes();
+				await this.migrateThemes();
+			} catch (e) {
+				console.error("[미믹] 테마 폴더를 못 읽음", e);
+			}
+			this.themesReady = true;
+			this.settingTab?.refreshIfOpen();
+		};
+		if (ws.onLayoutReady) ws.onLayoutReady(() => void ready());
+		else await ready();
 		const vault: any = this.app.vault;
 		if (vault.on) {
 			const watch = (f: TAbstractFile, old?: string) => {
 				const path = (f as any).path as string;
 				if (isPeoplePath(path) || (old && isPeoplePath(old))) void this.peopleFileChanged(f, old);
+				if (isThemePath(path) || (old && isThemePath(old))) void this.themeFileChanged(f, old);
 			};
 			for (const ev of ["create", "modify", "delete"]) this.registerEvent(vault.on(ev, (f: TAbstractFile) => watch(f)));
 			this.registerEvent(vault.on("rename", (f: TAbstractFile, old: string) => watch(f, old)));
@@ -255,7 +279,11 @@ export default class Mimic extends Plugin {
 			paths.push(at(m, n));
 		}
 		new Notice(`테마 파일 틀을 만들었습니다: ${paths.join(", ")}
-다른 편집기로 고친 뒤 가져오기에서 둘 다 체크해 가져오면 됩니다.`, 10000);
+테마 목록에 바로 나옵니다. 다른 편집기로 고쳐 저장하면 그 테마도 바뀝니다.`, 10000);
+		if (this.themesReady) {
+			await this.syncThemes({ changed: paths });
+			this.settingTab?.refreshIfOpen();
+		}
 		return paths;
 	}
 
@@ -571,7 +599,7 @@ export default class Mimic extends Plugin {
 		const v = "file:" + path;
 		return {
 			tabs: SKINS.filter(({ id }) => this.settings.skins[id].look.font === v).map(({ label }) => label),
-			themes: [...new Set(this.settings.themes.filter((t) => Object.values(t.skins).some((l) => l?.font === v)).map((t) => t.name))],
+			themes: [...new Set(this.themes.filter((t) => Object.values(t.skins).some((l) => l?.font === v)).map((t) => t.name))],
 		};
 	}
 
@@ -697,10 +725,147 @@ export default class Mimic extends Plugin {
 	}
 
 	// ── 테마 ───────────────────────────────────────────
+	// 테마는 mimic-themes 폴더 바로 안의 .json 파일. 탭 설정에는 쓰는 테마 파일의 경로만 적고,
+	// 고르면 그 겉모양을 탭에 옮겨 씀. 글꼴·사진은 각 폴더의 파일을 볼트 경로로 가리킴
 
 	themesFor(skin: Skin): Theme[] {
-		const list = this.settings.themes.filter((t) => t.skins[skin]);
-		return [...list.filter((t) => !t.file), ...list.filter((t) => t.file)];
+		return this.themes.filter((t) => t.skins[skin]);
+	}
+
+	/** 테마 폴더를 다시 읽음 */
+	async loadThemes() {
+		const skins = SKINS.map((x) => x.id);
+		const list: Theme[] = [];
+		for (const f of this.app.vault.getFiles()) {
+			if (!isThemePath(f.path)) continue;
+			try {
+				const t = readThemeFile(await this.app.vault.read(f), f.path, skins, f.path);
+				if (t) list.push(t);
+			} catch (e) {
+				console.error("[미믹] 테마 파일을 못 읽음", f.path, e);
+			}
+		}
+		this.themes = list.sort((a, b) => a.name.localeCompare(b.name) || a.file.localeCompare(b.file));
+	}
+
+	/**
+	 * 테마 폴더를 다시 읽고 탭을 맞춤.
+	 * changed: 그 테마를 쓰던 탭에 새 모양을 옮김 / gone: 지워진 파일, 쓰던 탭은 지금 모양 그대로 '사용자 설정' /
+	 * renamed: 쓰던 탭이 새 경로를 가리키게. 볼트를 막 열었을 때 아직 동기화 안 된 파일 때문에 탭이 바뀌지 않게,
+	 * 목록에 없는 파일은 지워졌다고 알려 줄 때만 뺌
+	 */
+	async syncThemes(o: { changed?: string[]; gone?: string[]; renamed?: [string, string] } = {}) {
+		await this.loadThemes();
+		for (const { id } of SKINS) {
+			const k = this.settings.skins[id];
+			if (o.renamed && k.theme === o.renamed[0]) k.theme = o.renamed[1];
+			const t = this.themes.find((x) => x.id === k.theme);
+			if (o.gone?.includes(k.theme) && !t) k.theme = "custom";
+			else if (o.changed?.includes(k.theme) || (o.renamed && k.theme === o.renamed[1])) {
+				if (t?.skins[id]) k.look = { ...t.skins[id]! };
+				else k.theme = "custom";
+			}
+		}
+	}
+
+	/** 테마 파일이 바뀌었다는 알림 (다른 기기·직접 고침·이름 바꿈·지움). 내가 방금 쓴 그대로면 무시 */
+	async themeFileChanged(f: TAbstractFile, old?: string) {
+		if (!this.themesReady) return;
+		const path = (f as any).path as string;
+		if (old) await this.syncThemes({ renamed: [old, path] });
+		else if (f instanceof TFile && this.app.vault.getAbstractFileByPath(path)) {
+			if (this.themeWrites.get(path) === (await this.app.vault.read(f))) return;
+			await this.syncThemes({ changed: [path] });
+		} else {
+			if (!this.themes.some((t) => t.id === path) && !SKINS.some(({ id }) => this.settings.skins[id].theme === path)) return;
+			await this.syncThemes({ gone: [path] });
+		}
+		await this.saveSettings();
+		this.settingTab?.refreshIfOpen();
+	}
+
+	/** 테마 폴더에 글을 씀 (있으면 바꿈). 쓴 글은 기억해서, 바뀌었다는 알림이 와도 다시 읽지 않음 */
+	private async writeThemeText(path: string, text: string) {
+		this.themeWrites.set(path, text);
+		const f = this.app.vault.getAbstractFileByPath(path);
+		if (f instanceof TFile) {
+			if ((await this.app.vault.read(f)) !== text) await this.app.vault.modify(f, text);
+		} else {
+			await this.ensureFolder(THEME_FOLDER);
+			await this.app.vault.create(path, text);
+		}
+	}
+
+	/**
+	 * 테마 파일 글을 테마 폴더에 두고 경로를 돌려줌. 이름은 want가 .json 파일 이름이면 그것, 아니면 테마 이름.
+	 * 같은 이름 파일이 내용까지 같으면 그대로 쓰고, replace면 같은 테마 이름이 든 파일은 새 내용으로 바꿈(고친 판을 다시 가져올 때),
+	 * 아니면 번호를 붙임
+	 */
+	async placeThemeFile(text: string, want: string, themeName: string, replace = true): Promise<string> {
+		const base = /\.json$/i.test(want) ? safeName(want.replace(/^.*\//, "").replace(/\.json$/i, ""), "") : "";
+		const stem = base || safeName(themeName, "테마");
+		for (let n = 1; ; n++) {
+			const path = normalizePath(`${THEME_FOLDER}/${stem}${n > 1 ? ` ${n}` : ""}.json`);
+			const f = this.app.vault.getAbstractFileByPath(path);
+			if (!f) {
+				await this.writeThemeText(path, text);
+				return path;
+			}
+			if (!(f instanceof TFile)) continue;
+			const old = await this.app.vault.read(f);
+			if (old === text) return path;
+			if (replace && this.readBundleText(old, f.name)?.name === themeName) {
+				await this.writeThemeText(path, text);
+				return path;
+			}
+		}
+	}
+
+	/** 테마 파일에 넣을 겉모양: data: 주소로 담긴 기본 프로필 사진은 사진 폴더에 파일로 풀고 그 경로로 */
+	private async vaultLooks(name: string, looks: Theme["skins"]): Promise<Theme["skins"]> {
+		const out: Theme["skins"] = {};
+		for (const [s, l] of Object.entries(looks) as [Skin, LookValues][]) {
+			const img = l.avatar.startsWith("data:") ? decodeDataUrl(l.avatar) : null;
+			out[s] = { ...l, avatar: img ? (await this.saveImage(name || "테마", img.ext, img.bytes)).value : l.avatar };
+		}
+		return out;
+	}
+
+	private async readThemeBundle(path: string): Promise<Bundle | null> {
+		const f = this.app.vault.getAbstractFileByPath(path);
+		return f instanceof TFile ? this.readBundleText(await this.app.vault.read(f), f.name) : null;
+	}
+
+	/**
+	 * 1.x~2.7의 설정 안 테마를 테마 폴더의 파일로 옮김 (한 번만). 가져온 테마의 원래 파일이 테마 폴더에 그대로 있으면 그 파일을,
+	 * 아니면 새 파일을 씀. 탭이 쓰던 테마는 그 파일 경로로 바꿈
+	 */
+	async migrateThemes() {
+		const old = this.settings.legacyThemes;
+		if (!old.length) return;
+		const map = new Map<string, string>();
+		for (const t of old) {
+			try {
+				const looks = await this.vaultLooks(t.name, t.skins);
+				const direct = t.file ? normalizePath(`${THEME_FOLDER}/${t.file}`) : "";
+				const b0 = direct ? await this.readThemeBundle(direct) : null;
+				const text = bundleText({ ...(b0 ?? emptyBundle(t.name)), name: t.name, looks, people: t.people ?? {}, fonts: {} });
+				if (b0 && b0.name === t.name) {
+					await this.writeThemeText(direct, text);
+					map.set(t.id, direct);
+				} else map.set(t.id, await this.placeThemeFile(text, t.file || `${t.name}.json`, t.name));
+			} catch (e) {
+				console.error("[미믹] 테마를 파일로 못 옮김", t.name, e);
+			}
+		}
+		for (const { id } of SKINS) {
+			const k = this.settings.skins[id];
+			if (map.has(k.theme)) k.theme = map.get(k.theme)!;
+			else if (!isPreset(k.theme) && k.theme !== "custom" && !isThemePath(k.theme)) k.theme = "custom";
+		}
+		this.settings.legacyThemes = [];
+		await this.syncThemes();
+		await this.saveData(this.settings);
 	}
 
 	/**
@@ -717,12 +882,12 @@ export default class Mimic extends Plugin {
 		else if (!isPreset(k.theme)) k.theme = "custom";
 	}
 
-	/** 시스템·라이트·다크: 그 밝기의 기본색으로(직접 고른 색만 지움) / 저장한 테마: 그 모양 그대로 */
+	/** 시스템·라이트·다크: 그 밝기의 기본색으로(직접 고른 색만 지움) / 테마 파일: 그 모양 그대로 */
 	async applyTheme(skin: Skin, id: string) {
 		const k = this.settings.skins[skin];
 		if (id === "custom") return;
 		if (isPreset(id)) {
-			// 시스템·라이트·다크끼리 옮길 땐 밝기만. 저장·가져온 테마나 사용자 설정에서 오면
+			// 시스템·라이트·다크끼리 옮길 땐 밝기만. 테마 파일이나 사용자 설정에서 오면
 			// 그 테마의 글꼴·말풍선 모양·추가 CSS를 기본으로 (기본 프로필 사진·글자 크기·배경 없음·너비·상대 프로필 보이기는 남김)
 			if (!isPreset(k.theme)) {
 				const { avatar, scale, transparent, width, showOthers } = k.look;
@@ -733,7 +898,7 @@ export default class Mimic extends Plugin {
 			k.theme = id;
 			return;
 		}
-		const t = this.settings.themes.find((x) => x.id === id);
+		const t = this.themes.find((x) => x.id === id);
 		if (!t?.skins[skin]) return;
 		k.look = { ...t.skins[skin]! };
 		k.theme = id;
@@ -741,7 +906,7 @@ export default class Mimic extends Plugin {
 		if (ppl?.length) await this.people.merge(skin, ppl, t.name);
 	}
 
-	/** 탭 초기화: 모양·색·글꼴·추가 CSS·틀·시간 형식. 사람 목록·적용할 곳·저장한 테마는 남김 */
+	/** 탭 초기화: 모양·색·글꼴·추가 CSS·틀·시간 형식. 사람 목록·적용할 곳·테마 파일은 남김 */
 	resetSkin(skin: Skin) {
 		const k = this.settings.skins[skin];
 		k.look = defaultLook(skin);
@@ -751,88 +916,59 @@ export default class Mimic extends Plugin {
 	}
 
 	/**
-	 * 지금 탭 모양을 이름 붙여 저장. 같은 이름의 내 테마가 있으면 그 테마에 이 탭 모양을 넣거나 바꿈.
+	 * 지금 탭 모양을 이름 붙여 테마 파일로 저장. 같은 이름의 테마가 있으면(지금 쓰는 테마 먼저) 그 파일에 이 탭 모양을 넣거나 바꿈.
 	 * withPeople이면 지금 사람 목록도 담아서, 나중에 그 테마를 고르면 사람 목록에 더해짐
 	 */
-	saveTheme(skin: Skin, name: string, withPeople = false): Theme {
+	async saveTheme(skin: Skin, name: string, withPeople = false): Promise<Theme | null> {
 		const k = this.settings.skins[skin];
-		let t = this.settings.themes.find((x) => !x.file && x.name === name);
-		if (!t) {
-			t = { id: newId(), name, file: "", skins: {} };
-			this.settings.themes.push(t);
-		}
-		t.skins[skin] = { ...k.look };
+		const cur = this.themes.find((x) => x.id === k.theme && x.name === name) ?? this.themes.find((x) => x.name === name);
+		const b = (cur ? await this.readThemeBundle(cur.file) : null) ?? emptyBundle(name);
+		b.name = name;
+		b.looks = await this.vaultLooks(name, { ...b.looks, [skin]: { ...k.look } });
 		const ppl = this.people.list(skin).map((p) => ({ ...p }));
-		if (withPeople && ppl.length) t.people = { ...t.people, [skin]: ppl };
-		else if (t.people) {
-			delete t.people[skin];
-			if (!Object.keys(t.people).length) delete t.people;
+		if (withPeople && ppl.length) b.people = { ...b.people, [skin]: ppl };
+		else delete b.people[skin];
+		const text = bundleText(b);
+		let path: string;
+		if (cur) {
+			path = cur.file;
+			await this.writeThemeText(path, text);
+		} else path = await this.placeThemeFile(text, `${name}.json`, name, false);
+		await this.syncThemes({ changed: [path] });
+		k.theme = path;
+		return this.themes.find((x) => x.id === path) ?? null;
+	}
+
+	/** 이 탭에서만 테마를 뺌 (파일에서 그 탭 모양을 지움). 어느 탭 모양도 안 남으면 파일째 휴지통으로 */
+	async deleteTheme(skin: Skin, id: string) {
+		const t = this.themes.find((x) => x.id === id);
+		const f = t ? this.app.vault.getAbstractFileByPath(t.file) : null;
+		if (!t || !(f instanceof TFile)) return;
+		const b = this.readBundleText(await this.app.vault.read(f), f.name);
+		if (!b) return;
+		delete b.looks[skin];
+		delete b.people[skin];
+		if (!Object.keys(b.looks).length) {
+			await this.trashFile(f);
+			await this.syncThemes({ gone: [t.file] });
+			return;
 		}
-		k.theme = t.id;
-		return t;
+		await this.writeThemeText(t.file, bundleText(b));
+		await this.syncThemes({ changed: [t.file] });
 	}
 
-	/** 이 탭에서만 테마를 뺌. 어느 탭에도 안 남으면 테마째 지움 */
-	deleteTheme(skin: Skin, id: string) {
-		const t = this.settings.themes.find((x) => x.id === id);
-		if (!t) return;
-		delete t.skins[skin];
-		if (t.people) delete t.people[skin];
-		if (!Object.keys(t.skins).length) this.settings.themes = this.settings.themes.filter((x) => x !== t);
-		for (const { id: s } of SKINS) {
-			const k = this.settings.skins[s];
-			if (k.theme === id && !t.skins[s]) k.theme = "custom";
+	/** 테마 파일을 휴지통으로. 그 테마를 쓰던 탭은 지금 모양 그대로 '사용자 설정'. 지운 개수 */
+	async removeThemes(idList: string[]): Promise<number> {
+		const gone: string[] = [];
+		for (const id of new Set(idList)) {
+			const t = this.themes.find((x) => x.id === id);
+			const f = t ? this.app.vault.getAbstractFileByPath(t.file) : null;
+			if (!(f instanceof TFile)) continue;
+			await this.trashFile(f);
+			gone.push(t!.file);
 		}
-	}
-
-	/**
-	 * 그 파일에서 가져온 테마를 목록에서 모두 뺌. 파일 이름이 같거나, 가져온 테마 중 이름(bundleName)이 같으면.
-	 * (기기에서 가져올 때 파일 이름이 달라졌을 수 있어서) 뺀 개수
-	 */
-	removeThemesFromFile(fileName: string, bundleName?: string): number {
-		const gone = this.settings.themes.filter((t) => t.file && (t.file === fileName || (!!bundleName && t.name === bundleName)));
-		return this.removeThemes(gone.map((t) => t.id));
-	}
-
-	/** 테마를 모든 탭의 목록에서 뺌. 그 테마를 쓰던 탭은 지금 모양 그대로 '사용자 설정'. 뺀 개수 */
-	removeThemes(idList: string[]): number {
-		const ids = new Set(idList.filter((id) => this.settings.themes.some((t) => t.id === id)));
-		if (!ids.size) return 0;
-		this.settings.themes = this.settings.themes.filter((t) => !ids.has(t.id));
-		for (const { id } of SKINS) {
-			const k = this.settings.skins[id];
-			if (ids.has(k.theme)) k.theme = "custom";
-		}
-		return ids.size;
-	}
-
-	/** 테마를 가져온 볼트 안 .json 파일 (테마 폴더 먼저). 없으면 null */
-	themeSourceFile(t: Theme): TFile | null {
-		if (!t.file) return null;
-		const hits = this.app.vault.getFiles().filter((f) => f.name === t.file);
-		return hits.find((f) => f.path.startsWith(THEME_FOLDER + "/")) ?? hits[0] ?? null;
-	}
-
-	/** 남의 테마 파일 글자를 받아 목록에 넣음 (겉모양만). 같은 파일·같은 이름을 다시 가져오면 바꿔 넣음 */
-	importThemeText(text: string, fileName: string): Theme | null {
-		const t = readThemeFile(text, fileName, SKINS.map((x) => x.id), newId());
-		return t ? this.addTheme(t) : null;
-	}
-
-	private addTheme(t: Theme): Theme {
-		const old = this.settings.themes.find((x) => x.file === t.file && x.name === t.name);
-		if (!old) {
-			this.settings.themes.push(t);
-			return t;
-		}
-		old.skins = t.skins;
-		if (t.people) old.people = t.people;
-		else delete old.people;
-		for (const { id } of SKINS) {
-			const k = this.settings.skins[id];
-			if (k.theme === old.id && !old.skins[id]) k.theme = "custom";
-		}
-		return old;
+		if (gone.length) await this.syncThemes({ gone });
+		return gone.length;
 	}
 
 	readBundleText(text: string, fileName: string): Bundle | null {
@@ -841,11 +977,13 @@ export default class Mimic extends Plugin {
 
 	/**
 	 * 묶음 파일에서 고른 것만 들임.
-	 * - 겉모양: 테마 목록에 (바로 바꾸지는 않음). 사람도 고르면 테마에 붙어서 그 테마를 고를 때 더해짐
+	 * - 겉모양: 테마 폴더에 테마 파일로 (바로 바꾸지는 않음). 담겨 온 글꼴은 글꼴 폴더, 기본 프로필 사진은 사진 폴더에 파일로 풀고
+	 *   테마 파일에는 그 볼트 경로만 적음. 사람도 고르면 테마에 붙어서 그 테마를 고를 때 더해짐.
+	 *   테마 폴더 바로 안의 파일을 가져오면 그 파일을 이렇게 고쳐 쓰고, 다른 곳(기기·붙여넣기·볼트 다른 폴더)이면 테마 폴더에 새로 둠
 	 * - 사람: 겉모양 없이 가져오면 바로 사람 목록에. 담겨 온 그림은 사진 폴더에 파일로 풀어 둠
 	 * - 틀·시간 형식: 그 탭 것을 바꿈 / 적용할 곳: 더함
 	 */
-	async importBundle(b: Bundle, fileName: string, parts: BundlePart[]): Promise<{ theme: Theme | null; people: number; fonts: number }> {
+	async importBundle(b: Bundle, src: { name: string; path?: string }, parts: BundlePart[]): Promise<{ theme: Theme | null; people: number; fonts: number }> {
 		const want = new Set(parts.filter((p) => bundleParts(b).includes(p)));
 		const ppl: NonNullable<Theme["people"]> = {};
 		let count = 0;
@@ -877,9 +1015,14 @@ export default class Mimic extends Plugin {
 					fonts++;
 				}
 			}
-			const t: Theme = { id: newId(), name: b.name, file: fileName, skins: looks };
-			if (Object.keys(ppl).length) t.people = ppl;
-			theme = this.addTheme(t);
+			const text = bundleText({ ...b, looks: await this.vaultLooks(b.name, looks), people: ppl, fonts: {} });
+			let path: string;
+			if (src.path && isThemePath(src.path)) {
+				path = src.path;
+				await this.writeThemeText(path, text);
+			} else path = await this.placeThemeFile(text, src.name, b.name);
+			await this.syncThemes({ changed: [path] });
+			theme = this.themes.find((t) => t.id === path) ?? null;
 		} else {
 			for (const { id } of SKINS) if (ppl[id]) await this.people.merge(id, ppl[id]!, b.name || DEFAULT_GROUP);
 		}
@@ -891,10 +1034,6 @@ export default class Mimic extends Plugin {
 			for (const x of b.memoScope) this.settings.memoScope = toggleScope(this.settings.memoScope, x.replace(/\/$/, ""), true);
 		}
 		return { theme, people: count, fonts };
-	}
-
-	async importThemeFile(file: TFile): Promise<Theme | null> {
-		return this.importThemeText(await this.app.vault.read(file), file.name);
 	}
 
 	/** 고른 탭들의 지금 모양을 파일 하나로 (겉모양만) */
@@ -950,12 +1089,12 @@ export default class Mimic extends Plugin {
 		return `${safeName(b.name, "테마")}.json`;
 	}
 
-	/** 묶음을 테마 폴더에 저장 (같은 이름이면 번호) */
+	/** 내보낸 묶음을 내보내기 폴더에 저장 (같은 이름이면 번호). 테마 폴더 바로 안이 아니라 테마 목록에 겹쳐 나오지 않음 */
 	async saveBundle(b: Bundle): Promise<string> {
 		const safe = safeName(b.name, "테마");
-		await this.ensureFolder(THEME_FOLDER);
-		let path = normalizePath(`${THEME_FOLDER}/${safe}.json`);
-		for (let n = 2; this.app.vault.getAbstractFileByPath(path); n++) path = normalizePath(`${THEME_FOLDER}/${safe} ${n}.json`);
+		await this.ensureFolder(EXPORT_FOLDER);
+		let path = normalizePath(`${EXPORT_FOLDER}/${safe}.json`);
+		for (let n = 2; this.app.vault.getAbstractFileByPath(path); n++) path = normalizePath(`${EXPORT_FOLDER}/${safe} ${n}.json`);
 		await this.app.vault.create(path, bundleText(b));
 		return path;
 	}
@@ -1236,9 +1375,11 @@ class MimicSettingTab extends PluginSettingTab {
 	/** 테마 칸: 시스템·라이트·다크·저장한 테마·사용자 설정 */
 	private themeSetting(el: HTMLElement, skins: Skin[]) {
 		const pl = this.plugin;
-		const values = skins.map((x) => pl.settings.skins[x].theme);
+		const themes = skins.length === 1 ? pl.themesFor(skins[0]) : pl.themes.filter((t) => skins.some((x) => t.skins[x]));
+		// 쓰던 테마 파일이 (아직 동기화 전이라) 목록에 없으면 '사용자 설정'으로 보임
+		const shown = (v: string) => (isPreset(v) || v === "custom" || themes.some((t) => t.id === v) ? v : "custom");
+		const values = skins.map((x) => shown(pl.settings.skins[x].theme));
 		const same = values.every((v) => v === values[0]);
-		const themes = skins.length === 1 ? pl.themesFor(skins[0]) : pl.settings.themes.filter((t) => skins.some((x) => t.skins[x]));
 		const row = new Setting(el).setName("테마").addDropdown((d) => {
 			for (const p of PRESETS) d.addOption(p.id, p.label);
 			for (const t of themes) d.addOption(t.id, themeLabel(t, themes));
@@ -1256,18 +1397,18 @@ class MimicSettingTab extends PluginSettingTab {
 			const skin = skins[0];
 			const k = pl.settings.skins[skin];
 			row.addExtraButton((b) => b.setIcon("save").setTooltip("테마 저장").onClick(() => {
-				const cur = pl.settings.themes.find((t) => t.id === k.theme && !t.file);
+				const cur = pl.themes.find((t) => t.id === k.theme);
 				const canPeople = hasPeople(skin) && pl.people.list(skin).length > 0;
 				new NameModal(this.app, "테마 저장", cur?.name ?? "", async (name, withPeople) => {
-					pl.saveTheme(skin, name, withPeople);
+					await pl.saveTheme(skin, name, withPeople);
 					await this.save();
 					this.display();
 				}, canPeople ? { toggle: "사람 목록도 함께 저장", toggleDesc: "이 테마를 고르면 담아 둔 사람들이 테마 이름의 그룹으로 더해집니다.", toggleValue: !!cur?.people?.[skin] } : {}).open();
 			}));
-			const t = pl.settings.themes.find((x) => x.id === k.theme);
+			const t = pl.themes.find((x) => x.id === k.theme);
 			if (t) {
 				row.addExtraButton((b) => b.setIcon("trash").setTooltip("이 탭에서 테마 삭제").onClick(async () => {
-					pl.deleteTheme(skin, t.id);
+					await pl.deleteTheme(skin, t.id);
 					await this.save();
 					this.display();
 				}));
@@ -1277,7 +1418,7 @@ class MimicSettingTab extends PluginSettingTab {
 		const buttons = new Setting(el)
 			.setClass("mimic-below")
 			.setClass("mimic-theme-buttons")
-			.setDesc(`가져오기는 .json 파일을 고릅니다(여러 개도 됩니다). 내보내기는 ${THEME_FOLDER} 폴더에 저장합니다. 테마 삭제는 목록에서 빼고 볼트의 테마 파일도 휴지통으로 보냅니다.`)
+			.setDesc(`테마는 ${THEME_FOLDER} 폴더의 .json 파일입니다. 가져오기는 .json 파일을 골라(여러 개도 됩니다) 그 폴더에 테마로 넣고, 내보내기는 ${EXPORT_FOLDER} 폴더에 저장합니다. 테마 삭제는 테마 파일을 휴지통으로 보냅니다.`)
 			.addButton((b) => b.setButtonText("가져오기").onClick(() => new ImportModal(this.app, pl, () => this.display()).open()))
 			.addButton((b) => b.setButtonText("내보내기").onClick(() => new ExportModal(this.app, pl, skins.length === 1 ? skins[0] : null).open()))
 			.addButton((b) => b.setButtonText("테마 삭제").onClick(() => new ThemeDeleteModal(this.app, pl, () => {
@@ -1362,7 +1503,7 @@ class MimicSettingTab extends PluginSettingTab {
 			.addButton((b) => b.setButtonText("만들기").onClick(() => void pl.makeGuide()));
 		new Setting(el)
 			.setName("테마 파일 틀 만들기")
-			.setDesc(`칸마다 설명을 단 테마 파일을 ${THEME_FOLDER} 폴더에 만듭니다. 고친 뒤 가져오기로 고릅니다.`)
+			.setDesc(`칸마다 설명을 단 테마 파일을 ${THEME_FOLDER} 폴더에 라이트·다크 두 개 만듭니다. 바로 테마 목록에 나오고, 고쳐 저장하면 그대로 바뀝니다.`)
 			.addButton((b) => b.setButtonText("만들기").onClick(() => void pl.makeThemeTemplate()));
 		new Setting(el).setName("고마운 분들").setDesc(THANKS).setHeading();
 	}
@@ -1911,55 +2052,36 @@ class ThemeDeleteModal extends Modal {
 		this.titleEl.setText("테마 삭제");
 		const { contentEl } = this;
 		const pl = this.plugin;
-		const themes = [...pl.settings.themes.filter((t) => !t.file), ...pl.settings.themes.filter((t) => t.file)];
+		const themes = pl.themes;
 		if (!themes.length) {
-			contentEl.createEl("p", { cls: "setting-item-description", text: "저장하거나 가져온 테마가 없습니다. 시스템·라이트·다크는 지울 수 없습니다." });
+			contentEl.createEl("p", { cls: "setting-item-description", text: `${THEME_FOLDER} 폴더에 테마 파일이 없습니다. 시스템·라이트·다크는 지울 수 없습니다.` });
 			return;
 		}
 		contentEl.createEl("p", {
 			cls: "setting-item-description",
-			text: "고른 테마를 모든 탭의 테마 목록에서 뺍니다. 그 테마를 쓰던 탭은 지금 모양 그대로 '사용자 설정'이 됩니다.",
+			text: "고른 테마의 파일을 휴지통으로 보냅니다. 그 테마를 쓰던 탭은 지금 모양 그대로 '사용자 설정'이 됩니다. 테마에 쓰인 글꼴·사진 파일은 남습니다.",
 		});
 		const pick = new Set<Theme>();
-		let files = true;
 		let go: any;
 		const list = contentEl.createDiv({ cls: "mimic-checks mimic-file-list" });
 		for (const t of themes) {
 			const tabs = SKINS.filter(({ id }) => t.skins[id]).map(({ label }) => label).join(", ");
-			const src = pl.themeSourceFile(t);
-			const desc = [t.file ? "가져온 테마" : "내가 저장한 테마", tabs, src ? `파일: ${src.path}` : ""].filter(Boolean).join(" · ");
 			checkRow(list, t.name, false, (v) => {
 				v ? pick.add(t) : pick.delete(t);
 				go?.setDisabled(!pick.size);
-			}, desc);
+			}, [tabs, t.file].filter(Boolean).join(" · "));
 		}
-		new Setting(contentEl)
-			.setName("볼트의 테마 파일도 휴지통으로")
-			.setDesc("가져온 테마의 .json 파일이 볼트에 있으면 같이 지웁니다. 폰의 다운로드 폴더처럼 볼트 밖에 받아 둔 파일은 지울 수 없습니다.")
-			.addToggle((t) => t.setValue(files).onChange((v) => (files = v)));
 		new Setting(contentEl)
 			.addButton((b) => b.setButtonText("취소").onClick(() => this.close()))
 			.addButton((b) => {
 				go = b;
 				b.setButtonText("삭제").setWarning().setDisabled(true).onClick(async () => {
 					if (!pick.size) return;
-					const chosen = themes.filter((t) => pick.has(t));
-					let trashed = 0;
-					if (files) {
-						const seen = new Set<string>();
-						for (const t of chosen) {
-							const f = pl.themeSourceFile(t);
-							if (!f || seen.has(f.path)) continue;
-							seen.add(f.path);
-							await pl.trashFile(f);
-							trashed++;
-						}
-					}
-					const n = pl.removeThemes(chosen.map((t) => t.id));
+					const n = await pl.removeThemes(themes.filter((t) => pick.has(t)).map((t) => t.id));
 					await pl.saveSettings();
 					this.close();
 					this.after();
-					new Notice(`테마 ${n}개를 목록에서 뺐습니다.${trashed ? ` 파일 ${trashed}개는 휴지통으로 보냈습니다.` : ""}`);
+					new Notice(`테마 ${n}개를 지웠습니다. 파일은 휴지통에 있습니다.`);
 				});
 			});
 	}
@@ -2203,7 +2325,7 @@ class ImportModal extends Modal {
 		contentEl.empty();
 		new Setting(contentEl)
 			.setName("기기에서 고르기")
-			.setDesc("폰·컴퓨터에 받아 둔 .json 파일을 바로 고릅니다. 볼트에 넣지 않아도 되고, 여러 개를 한 번에 골라도 됩니다.")
+			.setDesc(`폰·컴퓨터에 받아 둔 .json 파일을 바로 고릅니다. 여러 개를 한 번에 골라도 됩니다. 테마는 ${THEME_FOLDER} 폴더에 파일로 들어갑니다.`)
 			.addButton((b) => b.setButtonText("파일 고르기").setCta().onClick(async () => {
 				const list = await pickFiles(".json,application/json");
 				if (list.length === 1) this.open_(await list[0].text(), list[0].name);
@@ -2262,13 +2384,11 @@ class ImportModal extends Modal {
 					const chosen = files.filter((f) => pick.has(f));
 					if (!chosen.length) return;
 					const names = chosen.map((f) => f.name);
-					new ConfirmModal(this.app, "테마 파일 삭제", `${names.slice(0, 5).join(", ")}${names.length > 5 ? ` 외 ${names.length - 5}개` : ""}를 휴지통으로 옮기고, 그 파일에서 가져온 테마도 테마 목록에서 뺍니다. 그 테마를 쓰던 탭은 지금 모양 그대로 '사용자 설정'이 됩니다.`, "삭제", async () => {
-						let themes = 0;
-						for (const f of chosen) {
-							const b = this.plugin.readBundleText(await this.app.vault.read(f), f.name);
-							await this.plugin.trashFile(f);
-							themes += this.plugin.removeThemesFromFile(f.name, b?.name);
-						}
+					new ConfirmModal(this.app, "파일 삭제", `${names.slice(0, 5).join(", ")}${names.length > 5 ? ` 외 ${names.length - 5}개` : ""}를 휴지통으로 옮깁니다. ${THEME_FOLDER} 폴더의 테마 파일이면 테마 목록에서도 빠지고, 그 테마를 쓰던 탭은 지금 모양 그대로 '사용자 설정'이 됩니다.`, "삭제", async () => {
+						const gone = chosen.filter((f) => this.plugin.themes.some((t) => t.id === f.path)).map((f) => f.path);
+						for (const f of chosen) await this.plugin.trashFile(f);
+						await this.plugin.syncThemes({ gone });
+						const themes = gone.length;
 						await this.plugin.saveSettings();
 						this.after();
 						new Notice(`파일 ${chosen.length}개를 지웠습니다.${themes ? ` 테마 목록에서도 ${themes}개를 뺐습니다.` : ""}`);
@@ -2280,25 +2400,25 @@ class ImportModal extends Modal {
 				go = b;
 				b.setButtonText("가져오기").setCta().setDisabled(true).onClick(async () => {
 					const chosen = files.filter((f) => pick.has(f));
-					if (chosen.length === 1) this.open_(await this.app.vault.read(chosen[0]), chosen[0].name);
-					else if (chosen.length > 1) await this.importMany(await Promise.all(chosen.map(async (f) => ({ text: await this.app.vault.read(f), name: f.name }))));
+					if (chosen.length === 1) this.open_(await this.app.vault.read(chosen[0]), chosen[0].name, chosen[0].path);
+					else if (chosen.length > 1) await this.importMany(await Promise.all(chosen.map(async (f) => ({ text: await this.app.vault.read(f), name: f.name, path: f.path }))));
 				});
 			});
 	}
 
-	/** 여러 파일을 한 번에: 파일마다 든 것을 다 가져옴 */
-	private async importMany(list: { text: string; name: string }[]) {
+	/** 여러 파일을 한 번에: 파일마다 든 것을 다 가져옴. path는 볼트 안 파일일 때 */
+	private async importMany(list: { text: string; name: string; path?: string }[]) {
 		const themes: string[] = [];
 		const bad: string[] = [];
 		let people = 0, fonts = 0;
-		for (const { text, name } of list) {
+		for (const { text, name, path } of list) {
 			const b = this.plugin.readBundleText(text, name);
 			if (!b) {
 				bad.push(name);
 				continue;
 			}
 			// 여러 개를 한 번에 가져올 땐 겉모양·글꼴·사람만 (틀·시간 형식·적용할 곳은 지금 것을 바꾸므로 하나씩 가져올 때 고름)
-			const r = await this.plugin.importBundle(b, name, bundleParts(b).filter((p) => p === "looks" || p === "fonts" || p === "people"));
+			const r = await this.plugin.importBundle(b, { name, path }, bundleParts(b).filter((p) => p === "looks" || p === "fonts" || p === "people"));
 			if (r.theme) themes.push(r.theme.name);
 			people += r.people;
 			fonts += r.fonts;
@@ -2310,12 +2430,13 @@ class ImportModal extends Modal {
 		if (themes.length) done.push(`테마 ${themes.length}개`);
 		if (fonts) done.push(`글꼴 ${fonts}개`);
 		if (people) done.push(`사람 ${people}명`);
+		if (themes.length) done.push(`테마 파일은 ${THEME_FOLDER} 폴더에`);
 		new Notice(`${done.length ? `가져왔습니다: ${done.join(", ")}` : "가져온 것이 없습니다."}${bad.length ? `
 미믹 파일이 아니라 건너뜀: ${bad.join(", ")}` : ""}`, bad.length ? 8000 : 4000);
 	}
 
-	/** 파일에 든 것을 보여 주고 고르게 함 */
-	open_(text: string, fileName: string) {
+	/** 파일에 든 것을 보여 주고 고르게 함. path는 볼트 안 파일일 때 */
+	open_(text: string, fileName: string, path?: string) {
 		const b = this.plugin.readBundleText(text, fileName);
 		if (!b) {
 			new Notice("미믹 파일이 아니거나 든 것이 없습니다.");
@@ -2332,7 +2453,7 @@ class ImportModal extends Modal {
 		const tabsOf = (o: Partial<Record<Skin, unknown>>) => SKINS.filter(({ id }) => o[id] !== undefined).map(({ label }) => label).join(", ");
 		const who = SKINS.flatMap(({ id }) => b.people[id] ?? []).map((p) => p.name);
 		const desc: Record<BundlePart, string> = {
-			looks: `${tabsOf(b.looks)} · 테마 목록에 들어갑니다`,
+			looks: `${tabsOf(b.looks)} · ${THEME_FOLDER} 폴더에 테마 파일로 들어갑니다. 담긴 글꼴·사진은 각 폴더에 따로 풀고 테마에는 그 경로만 적습니다`,
 			fonts: `${Object.values(b.fonts).map((f) => f.name).join(", ")} · ${FONT_FOLDER} 폴더에 풀고 테마가 그 글꼴을 씁니다 (겉모양과 함께일 때만)`,
 			people: `${[...new Set(who)].slice(0, 6).join(", ")}${new Set(who).size > 6 ? " 외" : ""} · 이름이 같은 사람은 바뀝니다`,
 			templates: `${tabsOf(b.templates)} · 켜면 지금 틀을 이것으로 바꿉니다`,
@@ -2350,12 +2471,12 @@ class ImportModal extends Modal {
 					new Notice("가져올 것을 골라 주십시오.");
 					return;
 				}
-				const r = await this.plugin.importBundle(b, fileName, [...parts]);
+				const r = await this.plugin.importBundle(b, { name: fileName, path }, [...parts]);
 				await this.plugin.saveSettings();
 				this.close();
 				this.after();
 				const done: string[] = [];
-				if (r.theme) done.push(`테마 ${r.theme.name}`);
+				if (r.theme) done.push(`테마 ${r.theme.name} (${r.theme.file})`);
 				if (r.fonts) done.push(`글꼴 ${r.fonts}개`);
 				if (r.people) done.push(`사람 ${r.people}명`);
 				for (const p of ["templates", "clocks", "memoScope"] as const) if (parts.has(p)) done.push(BUNDLE_PARTS.find((x) => x.id === p)!.label);

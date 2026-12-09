@@ -236,51 +236,56 @@ function put(pl: any, skin: string, list: any[]) {
 		check("빈 칸은 무시", !pl.inMemoScope("아무거나.md"));
 	}
 
-	console.log("테마");
+	console.log("테마 (테마 폴더의 파일)");
 	{
 		const app = fakeApp([["사진/기본.png", new Uint8Array([1, 2, 3])]]);
 		const pl: any = new (Mimic as any)(app);
 		await pl.onload();
 		const s = pl.settings;
+		const fileOf = (p: string) => app.files.find((f: any) => f.path === p);
+		const json = (p: string) => JSON.parse(fileOf(p).data);
+		const T = (o: any) => JSON.stringify({ type: "mimic-theme", version: 2, ...o });
+		const imp = async (text: string, name: string, parts = ["looks"], path?: string) => (await pl.importBundle(pl.readBundleText(text, name), { name, path }, parts)).theme;
 		pl.setLook("kakao", "mine", "#00ffaa");
 		check("모양을 바꾸면 사용자 지정", s.skins.kakao.theme === "custom");
-		const t = pl.saveTheme("kakao", "민트");
-		check("저장하면 그 테마가 선택됨", s.skins.kakao.theme === t.id && t.skins.kakao.mine === "#00ffaa" && !t.file);
+		const t = await pl.saveTheme("kakao", "민트");
+		check("저장하면 테마 폴더에 파일로, 그 테마가 선택됨", t.id === "mimic-themes/민트.json" && s.skins.kakao.theme === t.id && t.skins.kakao.mine === "#00ffaa" && json(t.id).skins.kakao.mine === "#00ffaa", t);
+		check("설정에는 테마를 안 담음", !("themes" in s) && s.legacyThemes.length === 0);
 		pl.setLook("memo", "bubble", "folded");
-		pl.saveTheme("memo", "민트");
-		check("같은 이름으로 다른 탭 저장 → 한 테마에 두 탭", s.themes.length === 1 && Object.keys(t.skins).sort().join() === "kakao,memo");
+		await pl.saveTheme("memo", "민트");
+		check("같은 이름으로 다른 탭 저장 → 한 파일에 두 탭", pl.themes.length === 1 && Object.keys(json(t.id).skins).sort().join() === "kakao,memo" && s.skins.memo.theme === t.id);
 		pl.setLook("kakao", "mine", "#111111");
-		check("저장된 테마는 안 바뀜", t.skins.kakao.mine === "#00ffaa");
-		pl.applyTheme("kakao", t.id);
+		check("저장된 테마는 안 바뀜", pl.themes[0].skins.kakao.mine === "#00ffaa");
+		await pl.applyTheme("kakao", t.id);
 		check("고르면 그 모양으로", s.skins.kakao.look.mine === "#00ffaa" && s.skins.kakao.theme === t.id);
 		s.skins.kakao.look.css = ".theme{}";
 		s.skins.kakao.look.avatar = "사진/기본.png";
 		s.skins.kakao.look.transparent = true;
 		s.skins.kakao.look.width = "full";
 		s.skins.kakao.look.showOthers = true;
-		pl.applyTheme("kakao", "dark");
-		check("저장한 테마에서 다크를 고르면 그 테마 모양(CSS 등)은 걷어 내고 다크", s.skins.kakao.look.mine === "" && s.skins.kakao.look.css === "" && s.skins.kakao.look.mode === "dark" && s.skins.kakao.theme === "dark");
+		await pl.applyTheme("kakao", "dark");
+		check("테마에서 다크를 고르면 그 테마 모양(CSS 등)은 걷어 내고 다크", s.skins.kakao.look.mine === "" && s.skins.kakao.look.css === "" && s.skins.kakao.look.mode === "dark" && s.skins.kakao.theme === "dark");
 		check("테마를 걷어 내도 기본 프로필 사진·배경 없음·너비·상대 프로필 보이기는 남음", s.skins.kakao.look.avatar === "사진/기본.png" && s.skins.kakao.look.transparent && s.skins.kakao.look.width === "full" && s.skins.kakao.look.showOthers);
 		s.skins.kakao.look.transparent = false;
 		s.skins.kakao.look.width = "";
 		s.skins.kakao.look.showOthers = false;
 		s.skins.kakao.look.css = ".mine{}";
-		pl.applyTheme("kakao", "light");
+		await pl.applyTheme("kakao", "light");
 		check("시스템·라이트·다크끼리는 밝기만 바꾸고 나머지는 그대로", s.skins.kakao.look.css === ".mine{}" && s.skins.kakao.look.mode === "light");
 		s.skins.kakao.look.css = "";
-		pl.applyTheme("kakao", "dark");
+		await pl.applyTheme("kakao", "dark");
 		pl.setLook("kakao", "font", "@mimic");
 		check("시스템·라이트·다크 중엔 글꼴을 바꿔도 그대로", s.skins.kakao.theme === "dark");
 		pl.setLook("kakao", "bg", "#123456");
 		check("색을 바꾸면 사용자 설정", s.skins.kakao.theme === "custom");
 		pl.setLook("kakao", "bg", "");
 		check("직접 고른 색을 다 되돌리면 다시 그 밝기", s.skins.kakao.theme === "dark");
-		pl.applyTheme("kakao", t.id);
+		await pl.applyTheme("kakao", t.id);
 		pl.setLook("kakao", "font", "@mimic");
-		check("저장한 테마 쓰다 글꼴 바꾸면 사용자 설정", s.skins.kakao.theme === "custom");
-		pl.applyTheme("kakao", t.id);
+		check("테마 쓰다 글꼴 바꾸면 사용자 설정", s.skins.kakao.theme === "custom");
+		await pl.applyTheme("kakao", t.id);
 		pl.setLook("kakao", "mine", "");
-		check("저장한 테마 쓰다 색 되돌려도 사용자 설정", s.skins.kakao.theme === "custom");
+		check("테마 쓰다 색 되돌려도 사용자 설정", s.skins.kakao.theme === "custom");
 
 		s.skins.memo.template = "내 틀";
 		s.skins.memo.clock = "24";
@@ -289,38 +294,98 @@ function put(pl: any, skin: string, list: any[]) {
 		s.skins.memo.look.css = ".x{}";
 		pl.resetSkin("memo");
 		check("초기화: 모양·틀·시간 형식은 처음으로", s.skins.memo.look.css === "" && s.skins.memo.look.bubble === "round" && s.skins.memo.template === "" && s.skins.memo.clock === "12" && s.skins.memo.theme === "system");
-		check("초기화: 사람 목록·적용할 곳·저장한 테마는 남음", pl.people.list("memo").length === 1 && s.memoScope.length === 1 && s.themes.includes(t));
+		check("초기화: 사람 목록·적용할 곳·테마 파일은 남음", pl.people.list("memo").length === 1 && s.memoScope.length === 1 && !!fileOf(t.id));
 
-		const file = JSON.stringify({ type: "mimic-theme", version: 1, name: "새벽", skins: { kakao: { mode: "dark" }, memo: { bubble: "outline" }, dc: { bg: "#000000" } } });
-		const imp = pl.importThemeText(file, "새벽팩.json");
-		check("가져오면 든 탭마다 목록에", pl.themesFor("kakao").some((x: any) => x.id === imp.id) && pl.themesFor("memo").some((x: any) => x.id === imp.id) && pl.themesFor("dc").some((x: any) => x.id === imp.id) && !pl.themesFor("eta").some((x: any) => x.id === imp.id));
-		check("목록은 내 테마 먼저", pl.themesFor("kakao")[0].id === t.id && themeLabel(pl.themesFor("kakao")[1]) === "새벽");
-		check("같은 이름이 또 있을 때만 파일 이름으로 구별", themeLabel({ id: "a", name: "새벽", file: "새벽팩.json", skins: {} } as any, [{ id: "b", name: "새벽", file: "", skins: {} } as any]) === "새벽 (새벽팩)" && themeLabel({ id: "b", name: "새벽", file: "", skins: {} } as any, [{ id: "a", name: "새벽", file: "x.json", skins: {} } as any]) === "새벽 (내 테마)");
+		const dawn = T({ name: "새벽", skins: { kakao: { mode: "dark" }, memo: { bubble: "outline" }, dc: { bg: "#000000" } }, templates: { kakao: "틀" } });
+		const d = await imp(dawn, "새벽팩.json");
+		check("가져오면 원래 파일 이름으로 테마 폴더에", d.id === "mimic-themes/새벽팩.json" && !!fileOf(d.id), d);
+		check("가져오면 든 탭마다 목록에", pl.themesFor("kakao").some((x: any) => x.id === d.id) && pl.themesFor("memo").some((x: any) => x.id === d.id) && pl.themesFor("dc").some((x: any) => x.id === d.id) && !pl.themesFor("eta").some((x: any) => x.id === d.id));
+		check("목록은 이름 순", pl.themesFor("kakao").map((x: any) => x.name).join() === "민트,새벽");
+		check("틀 같은 다른 것도 테마 파일에 남음 (다시 가져오기·나눠 주기용)", json(d.id).templates?.kakao === "틀");
+		check("같은 이름이 또 있을 때만 파일 이름으로 구별", themeLabel({ id: "a", name: "새벽", file: "mimic-themes/새벽팩.json", skins: {} } as any, [{ id: "b", name: "새벽", file: "mimic-themes/새벽.json", skins: {} } as any]) === "새벽 (새벽팩)" && themeLabel(d, pl.themes) === "새벽");
 		check("가져오기만 해서는 안 바뀜", s.skins.dc.look.bg === "");
-		pl.applyTheme("dc", imp.id);
-		check("고르면 바뀜", s.skins.dc.look.bg === "#000000" && s.skins.dc.theme === imp.id);
-		const again = pl.importThemeText(JSON.stringify({ type: "mimic-theme", name: "새벽", skins: { kakao: { mode: "light" } } }), "새벽팩.json");
-		check("같은 파일 다시 가져오면 바꿔 넣음", again.id === imp.id && s.themes.length === 2 && !imp.skins.dc && s.skins.dc.theme === "custom");
-		check("미믹 테마가 아니면 null", pl.importThemeText('{"a":1}', "x.json") === null);
-		const renamed = pl.importThemeText(JSON.stringify({ type: "mimic-theme", name: "노을", skins: { dc: { mode: "dark" } } }), "노을 (1).json");
-		pl.applyTheme("dc", renamed.id);
-		check("파일 이름이 달라도 테마 이름이 같으면 그 파일로 지울 때 같이 빠짐", pl.removeThemesFromFile("노을.json", "노을") === 1 && !s.themes.includes(renamed) && s.skins.dc.theme === "custom");
-		check("내가 저장한 테마는 파일 지우기로 안 빠짐", pl.removeThemesFromFile("민트.json", "민트") === 0 && s.themes.includes(t));
-		pl.deleteTheme("memo", t.id);
-		check("한 탭에서 지우면 그 탭에서만", !t.skins.memo && !!t.skins.kakao && s.themes.includes(t));
-		pl.deleteTheme("kakao", t.id);
-		check("다 지우면 테마째", !s.themes.includes(t));
+		await pl.applyTheme("dc", d.id);
+		check("고르면 바뀜", s.skins.dc.look.bg === "#000000" && s.skins.dc.theme === d.id);
+		const same = app.files.length;
+		check("같은 파일을 그대로 다시 가져오면 파일이 안 늘어남", (await imp(dawn, "새벽팩.json")).id === d.id && app.files.length === same);
+		const again = await imp(T({ name: "새벽", skins: { kakao: { mode: "light" } } }), "새벽팩.json");
+		check("고친 판(같은 파일 이름·같은 테마)을 가져오면 그 파일을 바꿔 씀, 빠진 탭은 사용자 설정", again.id === d.id && pl.themes.length === 2 && !again.skins.dc && s.skins.dc.theme === "custom");
+		const other = await imp(T({ name: "노을", skins: { dc: { mode: "dark" } } }), "새벽팩.json");
+		check("파일 이름이 같아도 다른 테마면 번호", other.id === "mimic-themes/새벽팩 2.json", other.id);
+		const pasted = await imp(T({ name: "저/녁", skins: { dc: { mode: "dark" } } }), "붙여넣기");
+		check("붙여넣기는 테마 이름으로 파일", pasted.id === "mimic-themes/저녁.json", pasted.id);
+		check("미믹 테마가 아니면 null", pl.readBundleText('{"a":1}', "x.json") === null);
+
+		await pl.applyTheme("dc", pasted.id);
+		fileOf(pasted.id).data = T({ name: "저/녁", skins: { dc: { mode: "dark", bg: "#220000" } } });
+		await pl.themeFileChanged(fileOf(pasted.id));
+		check("테마 파일을 고치면 그 테마를 쓰던 탭도 바뀜", s.skins.dc.look.bg === "#220000" && s.skins.dc.theme === pasted.id);
+		await app.vault.rename(fileOf(pasted.id), "mimic-themes/밤.json");
+		await pl.themeFileChanged(fileOf("mimic-themes/밤.json"), pasted.id);
+		check("파일 이름을 바꾸면 쓰던 탭이 새 경로를 따라감", s.skins.dc.theme === "mimic-themes/밤.json" && pl.themes.some((x: any) => x.id === "mimic-themes/밤.json") && !pl.themes.some((x: any) => x.id === pasted.id));
+		const night = fileOf("mimic-themes/밤.json");
+		await app.vault.trash(night);
+		await pl.themeFileChanged(night);
+		check("파일이 지워지면 목록에서 빠지고 쓰던 탭은 지금 모양 그대로 사용자 설정", s.skins.dc.theme === "custom" && s.skins.dc.look.bg === "#220000" && !pl.themes.some((x: any) => x.id === "mimic-themes/밤.json"));
+		s.skins.eta.theme = "mimic-themes/아직.json";
+		await pl.syncThemes();
+		check("아직 동기화 안 된 테마 파일은 지워졌다는 알림 전엔 그대로", s.skins.eta.theme === "mimic-themes/아직.json");
+		s.skins.eta.theme = "system";
+		await app.vault.create("mimic-themes/내보내기/x.json", dawn);
+		await pl.loadThemes();
+		check("테마 폴더 안 다른 폴더(내보내기)는 테마 목록에 안 나옴", !pl.themes.some((x: any) => x.id.includes("내보내기")));
+		const inPlace = T({ name: "물결", skins: { kakao: { mode: "dark", avatar: "data:image/png;base64,AQID" } }, fonts: {} });
+		await app.vault.create("mimic-themes/물결.json", inPlace);
+		const w = await imp(inPlace, "물결.json", ["looks"], "mimic-themes/물결.json");
+		check("테마 폴더의 파일을 가져오면 그 파일을 고쳐 씀: 사진은 사진 폴더로 빼고 경로만", w.id === "mimic-themes/물결.json" && app.files.filter((f: any) => f.path.startsWith("mimic-themes/물결")).length === 1 && json(w.id).skins.kakao.avatar === "mimic-images/물결.png" && !!fileOf("mimic-images/물결.png"), json(w.id).skins.kakao);
+
+		await pl.deleteTheme("memo", t.id);
+		const tt = pl.themes.find((x: any) => x.id === t.id);
+		check("한 탭에서 지우면 파일에서 그 탭 모양만 빠짐", !!tt && !tt.skins.memo && !!tt.skins.kakao && !json(t.id).skins.memo);
+		await pl.deleteTheme("kakao", t.id);
+		check("다 지우면 파일째 휴지통", !pl.themes.some((x: any) => x.id === t.id) && !fileOf(t.id));
+		await pl.applyTheme("kakao", d.id);
+		check("테마 삭제는 파일을 휴지통으로, 쓰던 탭은 사용자 설정", (await pl.removeThemes([d.id])) === 1 && !fileOf(d.id) && s.skins.kakao.theme === "custom");
 
 		s.skins.eta.look.avatar = "사진/기본.png";
 		s.skins.eta.look.css = ".x { color: red; }";
 		const path = await pl.exportTheme("내 테마", ["eta", "dc"]);
-		const out = JSON.parse(app.files.find((f: any) => f.path === path).data);
-		check("내보내기: 테마 폴더에", path === "mimic-themes/내 테마.json", path);
+		const out = JSON.parse(fileOf(path).data);
+		check("내보내기: 내보내기 폴더에 (테마 목록엔 안 나옴)", path === "mimic-themes/내보내기/내 테마.json" && !pl.themes.some((x: any) => x.id === path), path);
 		check("내보내기: 고른 탭만, 사진은 그림째", Object.keys(out.skins).join() === "eta,dc" && out.skins.eta.avatar === "data:image/png;base64,AQID" && out.skins.eta.css === ".x { color: red; }", out);
 		const path2 = await pl.exportTheme("내 테마", ["eta"]);
-		check("같은 이름이면 번호 붙임", path2 === "mimic-themes/내 테마 2.json", path2);
-		const back = pl.importThemeText(out && JSON.stringify(out), "내 테마.json");
-		check("내보낸 걸 다시 가져오면 그대로", back.skins.eta.avatar === out.skins.eta.avatar && back.skins.eta.css === out.skins.eta.css);
+		check("같은 이름이면 번호 붙임", path2 === "mimic-themes/내보내기/내 테마 2.json", path2);
+		const back = await imp(JSON.stringify(out), "내 테마.json", ["looks"], path);
+		check("내보낸 걸 다시 가져오면 테마 폴더에 새 파일, 사진은 볼트 파일 경로로", back.id === "mimic-themes/내 테마.json" && back.skins.eta.css === out.skins.eta.css && !back.skins.eta.avatar.startsWith("data:") && !!fileOf(path), back.skins.eta);
+	}
+
+	console.log("2.7까지 설정 안에 있던 테마를 파일로");
+	{
+		const app = fakeApp([
+			["mimic-themes/새벽팩.json", JSON.stringify({ type: "mimic-theme", name: "새벽", skins: { kakao: { mode: "dark" } }, templates: { kakao: "틀" }, fonts: { "file:fonts/a.ttf": { name: "a", data: "data:font/ttf;base64,AAEAAA==" } } })],
+		]);
+		const pl: any = new (Mimic as any)(app);
+		pl.data = {
+			skins: { kakao: { look: { mode: "dark", bg: "#101010" }, theme: "a1" }, memo: { look: {}, theme: "b2" }, dc: { look: {}, theme: "gone" } },
+			themes: [
+				{ id: "a1", name: "새벽", file: "새벽팩.json", skins: { kakao: { mode: "dark", bg: "#101010" } } },
+				{ id: "b2", name: "민트", file: "", skins: { memo: { mode: "light", avatar: "data:image/png;base64,AQID" } } },
+				{ id: "c3", name: "노을", file: "노을 (1).json", skins: { dc: { mode: "dark" } } },
+			],
+		};
+		await pl.onload();
+		const s = pl.settings;
+		const json = (p: string) => JSON.parse(app.files.find((f: any) => f.path === p).data);
+		check("테마마다 파일 하나", pl.themes.map((t: any) => t.id).sort().join() === "mimic-themes/노을 (1).json,mimic-themes/민트.json,mimic-themes/새벽팩.json", pl.themes.map((t: any) => t.id));
+		check("원래 파일이 테마 폴더에 있으면 그 파일을 씀: 설정 속 모양으로, 담긴 글꼴은 빼고, 틀은 남김", json("mimic-themes/새벽팩.json").skins.kakao.bg === "#101010" && !json("mimic-themes/새벽팩.json").fonts && json("mimic-themes/새벽팩.json").templates.kakao === "틀");
+		check("탭이 쓰던 테마는 파일 경로로", s.skins.kakao.theme === "mimic-themes/새벽팩.json" && s.skins.memo.theme === "mimic-themes/민트.json" && s.skins.dc.theme === "custom");
+		check("담겨 있던 사진은 사진 폴더로", json("mimic-themes/민트.json").skins.memo.avatar === "mimic-images/민트.png");
+		check("옮긴 뒤 설정 속 테마는 비움 (다시 옮기지 않음)", s.legacyThemes.length === 0 && pl.data.legacyThemes.length === 0 && !("themes" in pl.data));
+		const n = app.files.length;
+		const again: any = new (Mimic as any)(app);
+		again.data = pl.data;
+		await again.onload();
+		check("다시 켜도 그대로 (파일이 안 늘어남)", app.files.length === n && again.settings.skins.kakao.theme === "mimic-themes/새벽팩.json" && again.themes.length === 3);
 	}
 
 	console.log("쓰기 화면에서 누르면 커서");
@@ -382,7 +447,7 @@ function put(pl: any, skin: string, list: any[]) {
 		check("전체에서 배경 없음 → 다섯 탭 다", ["kakao", "eta", "dc", "twitter", "memo"].every((x) => pl.settings.skins[x].look.transparent));
 		rs = rows();
 		put(pl, "memo", [{ name: "너", image: "", color: "" }]);
-		const btns = rs.find((r: any) => r.parts.some((p: any) => p.kind === "button" && r.desc.startsWith("가져오기는")));
+		const btns = rs.find((r: any) => r.parts.some((p: any) => p.kind === "button" && r.desc.startsWith("테마는")));
 		check("전체 탭: 가져오기·내보내기·테마 삭제 옆에 초기화 버튼", btns.parts.filter((p: any) => p.kind === "button").length === 4 && !row(rs, "초기화"));
 		btns.parts.filter((p: any) => p.kind === "button")[2].click();
 		const del: any = opened.pop();
@@ -395,7 +460,7 @@ function put(pl: any, skin: string, list: any[]) {
 		pl.settings.tab = "kakao";
 		tab.display();
 		rs = rows();
-		check("탭에는 초기화 칸이 없음", !row(rs, "초기화") && !rs.some((r: any) => r.parts.some((p: any) => p.kind === "button" && p.click && r.desc.startsWith("가져오기는") && r.parts.filter((q: any) => q.kind === "button").length > 3)));
+		check("탭에는 초기화 칸이 없음", !row(rs, "초기화") && !rs.some((r: any) => r.parts.some((p: any) => p.kind === "button" && p.click && r.desc.startsWith("테마는") && r.parts.filter((q: any) => q.kind === "button").length > 3)));
 		pl.settings.tab = "memo";
 		pl.settings.memoScope = ["메모장", "따로/한개.md"];
 		tab.display();
@@ -510,13 +575,13 @@ function put(pl: any, skin: string, list: any[]) {
 
 		console.log("1.7.0: 테마 속 사람·묶음 내보내기·가져오기");
 		put(pl, "kakao", [{ name: "민지", image: "민지", color: "" }]);
-		const t = pl.saveTheme("kakao", "특별", true);
+		const t = await pl.saveTheme("kakao", "특별", true);
 		check("테마에 사람도 저장", t.people?.kakao?.[0]?.name === "민지");
 		put(pl, "kakao", [{ name: "나연", image: "", color: "" }]);
 		await pl.applyTheme("kakao", t.id);
 		check("테마 고르면 사람 목록에 더해짐 (없던 사람은 테마 이름 그룹으로)", pl.people.list("kakao").map((p: any) => p.name).join() === "나연,민지" && pl.people.group("특별")?.people.kakao[0].name === "민지", pl.people.groups);
-		pl.saveTheme("kakao", "특별", false);
-		check("사람 빼고 다시 저장하면 테마에서 빠짐", !t.people);
+		const t2 = await pl.saveTheme("kakao", "특별", false);
+		check("사람 빼고 다시 저장하면 테마에서 빠짐", t2.id === t.id && !t2.people);
 		s.skins.kakao.template = "[{YYYY}.{MM}.{DD}]";
 		s.skins.kakao.clock = "24";
 		s.memoScope = ["메모장"];
@@ -530,27 +595,27 @@ function put(pl: any, skin: string, list: any[]) {
 		await other.onload();
 		other.settings.imageFolder = "프사";
 		const b = other.readBundleText(JSON.stringify(out), "묶음.json");
-		const res = await other.importBundle(b, "묶음.json", ["people", "clocks"]);
+		const res = await other.importBundle(b, { name: "묶음.json" }, ["people", "clocks"]);
 		const o = other.settings;
 		check("고른 것만 들어옴 (틀·적용할 곳은 안 들어옴)", o.skins.kakao.clock === "24" && o.skins.kakao.template === "" && o.memoScope.length === 0);
 		check("사람만 가져오면 바로 목록에, 그림은 사진 폴더에 파일로", res.people === 2 && other.people.find("kakao", "민지").image === "민지" && app2.files.some((f: any) => f.path === "프사/민지.png") && other.avatarUrl("kakao", "민지", "") === "app://vault/프사/민지.png" && app2.files.some((f: any) => f.path === "mimic-people/묶음.json"), other.people.groups);
-		await other.importBundle(b, "묶음.json", ["people"]);
+		await other.importBundle(b, { name: "묶음.json" }, ["people"]);
 		check("다시 가져와도 사진 안 늘어남", app2.files.filter((f: any) => f.path.startsWith("프사/")).length === 1);
 
 		const withLook = JSON.stringify({ ...out, skins: { kakao: { mode: "dark" } } });
 		const b2 = other.readBundleText(withLook, "특별팩.json");
-		const r5 = await other.importBundle(b2, "특별팩.json", ["looks", "people"]);
+		const r5 = await other.importBundle(b2, { name: "특별팩.json" }, ["looks", "people"]);
 		check("겉모양과 함께면 사람은 테마에 붙음", !!r5.theme && r5.theme.people.kakao.length === 2 && o.skins.kakao.theme !== r5.theme.id);
 		put(other, "kakao", []);
 		await other.applyTheme("kakao", r5.theme.id);
 		check("그 테마 고르면 사람 들어옴", other.people.list("kakao").length === 2 && o.skins.kakao.look.mode === "dark");
-		const r6 = await other.importBundle(b2, "특별팩.json", ["looks"]);
+		const r6 = await other.importBundle(b2, { name: "특별팩.json" }, ["looks"]);
 		check("사람 끄고 다시 가져오면 테마에서 사람 빠짐", r6.theme.id === r5.theme.id && !r6.theme.people);
 		const saved = JSON.parse(JSON.stringify(o));
 		const again: any = new (Mimic as any)(fakeApp([]));
 		again.data = saved;
 		await again.onload();
-		check("사진 폴더·테마 속 사람도 저장했다 다시 읽힘", again.settings.imageFolder === "프사" && JSON.stringify(again.settings) === JSON.stringify(o));
+		check("사진 폴더도 저장했다 다시 읽힘", again.settings.imageFolder === "프사" && JSON.stringify(again.settings) === JSON.stringify(o));
 	}
 
 	console.log("1.7.0: 설정 화면");
@@ -763,11 +828,12 @@ body { --text-normal: red; }
 		await other.onload();
 		const b = other.readBundleText(require("../src/themes").bundleText(r.bundle), "글꼴팩.json");
 		check("담긴 글꼴 읽힘 (안 쓰는 글꼴은 버림)", Object.keys(b.fonts).sort().join() === "file:fonts/나눔.ttf,name:손글씨" && bundleParts(b).includes("fonts"));
-		const res = await other.importBundle(b, "글꼴팩.json", ["looks", "fonts"]);
+		const res = await other.importBundle(b, { name: "글꼴팩.json" }, ["looks", "fonts"]);
 		check("가져오면 fonts 폴더에 풀고 테마가 그 파일을 씀", res.fonts === 2 && res.theme.skins.kakao.font === "file:fonts/나눔.ttf" && res.theme.skins.memo.font === "file:fonts/손글씨.woff2" && app2.files.some((f: any) => f.path === "fonts/손글씨.woff2"), res.theme.skins);
 		check("못 담은 글꼴은 이름 그대로", res.theme.skins.dc.font === "name:웹글꼴");
-		const res2 = await other.importBundle(b, "글꼴팩2.json", ["looks"]);
-		check("글꼴 끄고 가져오면 안 풂", res2.fonts === 0 && res2.theme.skins.memo.font === "name:손글씨" && app2.files.length === 2);
+		const res2 = await other.importBundle(b, { name: "글꼴팩2.json" }, ["looks"]);
+		check("글꼴 끄고 가져오면 안 풂", res2.fonts === 0 && res2.theme.skins.memo.font === "name:손글씨" && app2.files.filter((f: any) => f.path.startsWith("fonts/")).length === 2);
+		check("글꼴 빼고 테마 파일만 테마 폴더에", !JSON.parse(app2.files.find((f: any) => f.path === res.theme.file).data).fonts && JSON.parse(app2.files.find((f: any) => f.path === res.theme.file).data).skins.kakao.font === "file:fonts/나눔.ttf");
 		await other.applyTheme("kakao", res.theme.id);
 		const use = other.fontUsers("fonts/나눔.ttf");
 		check("글꼴 쓰는 곳: 탭과 테마 (같은 이름은 한 번)", use.tabs.join() === "카톡" && use.themes.join() === res.theme.name, use);
@@ -775,7 +841,7 @@ body { --text-normal: red; }
 		const before = app2.files.length;
 		check("글꼴 지우기: 휴지통으로 1개", (await other.removeFontFiles([nanum])) === 1 && app2.files.length === before - 1 && !app2.files.includes(nanum));
 		check("글꼴 지우기: 쓰던 탭은 기본 글꼴, 테마 쓰던 탭은 사용자 설정", other.settings.skins.kakao.look.font === "" && other.settings.skins.kakao.theme === "custom");
-		check("글꼴 지우기: 테마는 그대로", res.theme.skins.kakao.font === "file:fonts/나눔.ttf" && other.settings.themes.includes(res.theme));
+		check("글꼴 지우기: 테마는 그대로", other.themes.find((x: any) => x.id === res.theme.id)?.skins.kakao.font === "file:fonts/나눔.ttf");
 
 		console.log("1.7.0: 공유하기");
 		(Platform as any).isDesktopApp = false;
@@ -783,7 +849,7 @@ body { --text-normal: red; }
 		const navDesc = Object.getOwnPropertyDescriptor(globalThis, "navigator");
 		Object.defineProperty(globalThis, "navigator", { value: { clipboard: { writeText: async (t: string) => { copied.push(t); } } }, configurable: true });
 		const sh = await pl.shareBundle(r.bundle);
-		check("공유 창 없는 폰: 볼트에 저장 + 글꼴 뺀 내용 복사", sh.how === "saved" && sh.copied && sh.path === "mimic-themes/글꼴팩.json" && !JSON.parse(copied[0]).fonts && JSON.parse(copied[0]).skins.kakao.font === "file:fonts/나눔.ttf", sh);
+		check("공유 창 없는 폰: 볼트에 저장 + 글꼴 뺀 내용 복사", sh.how === "saved" && sh.copied && sh.path === "mimic-themes/내보내기/글꼴팩.json" && !JSON.parse(copied[0]).fonts && JSON.parse(copied[0]).skins.kakao.font === "file:fonts/나눔.ttf", sh);
 		check("복사한 내용은 붙여넣기로 다시 읽힘", !!pl.readBundleText(copied[0], "붙여넣기"));
 		let sharedFile: any = null;
 		Object.defineProperty(globalThis, "navigator", { value: { canShare: () => true, share: async (d: any) => { sharedFile = d.files[0]; } }, configurable: true });
