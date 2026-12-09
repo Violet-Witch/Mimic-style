@@ -125,6 +125,9 @@ export function fakeApp(files: (string | [string, string | Uint8Array])[], views
 			create: async (p: string, d: string) => { all.push(new TFile(p, d)); },
 			createBinary: async (p: string, d: ArrayBuffer) => { all.push(new TFile(p, new Uint8Array(d))); },
 			createFolder: async (p: string) => { folders.add(p); },
+			modify: async (f: TFile, d: string) => { f.data = d; },
+			rename: async (f: TFile, to: string) => { const n = new TFile(to, f.data); all.splice(all.indexOf(f), 1, n); },
+			trash: async (f: TFile) => { all.splice(all.indexOf(f), 1); },
 		},
 		metadataCache: {
 			getFirstLinkpathDest: (link: string) =>

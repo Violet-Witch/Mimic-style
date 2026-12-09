@@ -444,3 +444,7 @@
 .mimic-scope-row { display: flex; align-items: center; gap: 4px; padding: 3px 0; }
 .mimic-scope-arrow { width: 16px; flex: none; text-align: center; color: var(--text-muted); cursor: pointer; }
 .mimic-scope-empty { color: var(--text-muted); padding: 8px 4px; }
+
+/* 설정: 사람 그룹 */
+.mimic-group .setting-item-name { font-weight: var(--font-semibold); }
+.mimic-group-person { padding-left: 1.5em; }

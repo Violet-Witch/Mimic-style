@@ -342,11 +342,29 @@ export function formatTime(d: Date, clock: Clock): string {
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** 틀에 쓸 수 있는 칸. {날짜}·{시간}은 통째로, 나머지는 하나씩 */
+const EN_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const EN_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** 영어 날짜: Tuesday, December 8, 2026 (카톡 영어 날짜 줄과 같은 순서) */
+export function formatDateEn(d: Date): string {
+	return `${EN_DAYS[d.getDay()]}, ${EN_MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+}
+
+/** 영어 시간: 12시간이면 3:12 PM, 24시간이면 15:12 */
+export function formatTimeEn(d: Date, clock: Clock): string {
+	if (clock === "24") return formatTime(d, "24");
+	const h = d.getHours();
+	return `${h % 12 === 0 ? 12 : h % 12}:${pad(d.getMinutes())} ${h < 12 ? "AM" : "PM"}`;
+}
+
+/** 틀에 쓸 수 있는 칸. {날짜}·{시간}({date}·{time})은 통째로, 나머지는 하나씩 */
 export const TEMPLATE_TOKENS: Record<string, (d: Date, clock: Clock) => string> = {
 	날짜: (d) => formatDate(d),
 	시간: (d, c) => formatTime(d, c),
 	요일: (d) => DAYS[d.getDay()],
+	date: (d) => formatDateEn(d),
+	time: (d, c) => formatTimeEn(d, c),
+	day: (d) => EN_DAYS[d.getDay()],
 	YYYY: (d) => String(d.getFullYear()),
 	YY: (d) => String(d.getFullYear()).slice(-2),
 	MM: (d) => pad(d.getMonth() + 1),

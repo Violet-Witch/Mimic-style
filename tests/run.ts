@@ -11,6 +11,12 @@ function check(name: string, ok: boolean, detail: unknown = "") {
 	if (!ok) failed++;
 }
 
+/** 테스트용: 첫 그룹(없으면 '기본')의 그 탭 사람을 통째로 바꿈 */
+function put(pl: any, skin: string, list: any[]) {
+	if (!pl.people.groups.length) pl.people.groups.push({ name: "기본", path: "mimic-people/기본.json", people: {} });
+	pl.people.groups[0].people[skin] = list;
+}
+
 (async () => {
 	console.log("숫자 줄");
 	check("한글로 쓴 숫자", JSON.stringify(parseCounts("+ 좋아요 1.2만 인용 340 댓글 12")) === JSON.stringify([
@@ -143,7 +149,8 @@ function check(name: string, ok: boolean, detail: unknown = "") {
 		const kk = s.skins.kakao;
 		check("밝기는 탭마다 같은 값으로", SKINS.every(({ id }) => s.skins[id].look.mode === "dark"));
 		check("카톡 모양·색·배경", kk.look.bubble === "outline" && kk.look.mine === "#5b3fd1" && kk.look.bg === "#123456" && kk.look.transparent === true, kk.look);
-		check("틀·시간 형식·사람", kk.template === "나: 옛 틀" && kk.clock === "24" && kk.people[0].name === "민지" && kk.people[0].color === "" && s.skins.twitter.people[0].name === "@yupi");
+		check("틀·시간 형식·사람", kk.template === "나: 옛 틀" && kk.clock === "24" && pl.people.list("kakao")[0].name === "민지" && pl.people.list("kakao")[0].color === "" && pl.people.list("twitter")[0].name === "@yupi");
+		check("옛 설정 속 사람은 사람 폴더 '기본' 그룹 파일로 옮기고 설정에서 비움", !Object.keys(s.legacyPeople).length && JSON.parse(pl.app.files.find((f: any) => f.path === "mimic-people/기본.json").data).people.kakao[0].name === "민지" && pl.data.legacyPeople && !Object.keys(pl.data.legacyPeople).length);
 		check("에타 익명 사진 → 기본 프로필 사진", s.skins.eta.look.avatar === "사진/익명.png");
 		check("직접 고른 색이 있으면 사용자 설정, 없으면 그 밝기", kk.theme === "custom" && s.skins.memo.theme === "dark" && s.skins.eta.theme === "dark");
 		const plain: any = new (Mimic as any)(fakeApp([]));
@@ -170,8 +177,8 @@ function check(name: string, ok: boolean, detail: unknown = "") {
 		const s = pl.settings;
 		check("코드블록 네 개", Object.keys(pl.processors).sort().join() === "mimic-dc,mimic-eta,mimic-kakao,mimic-twitter", Object.keys(pl.processors));
 		check("틀 넣기 명령 다섯 개", pl.commands.map((c: any) => c.name).join() === "카톡 틀 넣기,에타 틀 넣기,디씨 틀 넣기,트위터 틀 넣기,사과의 메모장 틀 넣기", pl.commands.map((c: any) => c.name));
-		s.skins.kakao.people = [{ name: "민지", image: "사진/민지.png", color: "" }];
-		s.skins.twitter.people = [{ name: "@yupi", image: "[[yupi.jpg]]", color: "" }];
+		put(pl, "kakao", [{ name: "민지", image: "사진/민지.png", color: "" }]);
+		put(pl, "twitter", [{ name: "@yupi", image: "[[yupi.jpg]]", color: "" }]);
 		check("이름으로 사진", pl.avatarUrl("kakao", "민지", "") === "app://vault/사진/민지.png");
 		check("@ 붙여 등록 → @ 있든 없든", pl.avatarUrl("twitter", "yupi", "") === "app://vault/사진/yupi.jpg" && pl.avatarUrl("twitter", "@yupi", "") === "app://vault/사진/yupi.jpg");
 		check("등록 안 됐으면 사람 모양", pl.avatarUrl("kakao", "모름", "") === null);
@@ -190,7 +197,7 @@ function check(name: string, ok: boolean, detail: unknown = "") {
 		check("직접 쓴 틀에도 {날짜}", /^```mimic-twitter\n\[\d{4}년 /.test(run("twitter")), run("twitter"));
 		check("메모장 틀은 울타리 없이", !run("memo").includes("```") && run("memo").includes("너: 내용"));
 
-		s.skins.memo.people = [{ name: "너", image: "", color: "#ff0000" }, { name: "민지", image: "", color: "" }];
+		put(pl, "memo", [{ name: "너", image: "", color: "#ff0000" }, { name: "민지", image: "", color: "" }]);
 		s.skins.memo.look.font = "@mimic";
 		const lk = pl.look("memo");
 		check("메모장 사람별 색 (색 있는 사람만)", JSON.stringify(lk.people) === '{"너":"#ff0000"}' && lk.bubble === "round" && lk.font === MIMIC_GOTHIC, lk);
@@ -236,12 +243,12 @@ function check(name: string, ok: boolean, detail: unknown = "") {
 
 		s.skins.memo.template = "내 틀";
 		s.skins.memo.clock = "24";
-		s.skins.memo.people = [{ name: "너", image: "", color: "#ff0000" }];
+		put(pl, "memo", [{ name: "너", image: "", color: "#ff0000" }]);
 		s.memoScope = ["메모장/"];
 		s.skins.memo.look.css = ".x{}";
 		pl.resetSkin("memo");
 		check("초기화: 모양·틀·시간 형식은 처음으로", s.skins.memo.look.css === "" && s.skins.memo.look.bubble === "round" && s.skins.memo.template === "" && s.skins.memo.clock === "12" && s.skins.memo.theme === "system");
-		check("초기화: 사람 목록·적용할 곳·저장한 테마는 남음", s.skins.memo.people.length === 1 && s.memoScope.length === 1 && s.themes.includes(t));
+		check("초기화: 사람 목록·적용할 곳·저장한 테마는 남음", pl.people.list("memo").length === 1 && s.memoScope.length === 1 && s.themes.includes(t));
 
 		const file = JSON.stringify({ type: "mimic-theme", version: 1, name: "새벽", skins: { kakao: { mode: "dark" }, memo: { bubble: "outline" }, dc: { bg: "#000000" } } });
 		const imp = pl.importThemeText(file, "새벽팩.json");
@@ -328,7 +335,7 @@ function check(name: string, ok: boolean, detail: unknown = "") {
 		await dd(row(rs, "배경 없음")).change("on");
 		check("전체에서 배경 없음 → 다섯 탭 다", ["kakao", "eta", "dc", "twitter", "memo"].every((x) => pl.settings.skins[x].look.transparent));
 		rs = rows();
-		pl.settings.skins.memo.people = [{ name: "너", image: "", color: "" }];
+		put(pl, "memo", [{ name: "너", image: "", color: "" }]);
 		const btns = rs.find((r: any) => r.parts.some((p: any) => p.kind === "button" && r.desc.startsWith("가져오기는")));
 		check("전체 탭: 가져오기·내보내기 옆에 초기화 버튼", btns.parts.filter((p: any) => p.kind === "button").length === 3 && !row(rs, "초기화"));
 		btns.parts.filter((p: any) => p.kind === "button")[2].click();
@@ -374,7 +381,7 @@ function check(name: string, ok: boolean, detail: unknown = "") {
 		const pl: any = new (Mimic as any)(app);
 		pl.manifest = { id: "mimic-style" };
 		await pl.onload();
-		check("리본 아이콘 하나, 누르면 미믹 설정", pl.ribbon.length === 1 && pl.ribbon[0].title === "미믹 설정" && !!icons[pl.ribbon[0].icon] && (pl.ribbon[0].cb(), opened2 === "mimic-style"));
+		check("리본 아이콘 하나(이름 미믹), 누르면 설정", pl.ribbon.length === 1 && pl.ribbon[0].title === "미믹" && !!icons[pl.ribbon[0].icon] && (pl.ribbon[0].cb(), opened2 === "mimic-style"));
 		check("색 칸 처음 값: 다크면 다크 기본색", defaultColor("dc", "bg", "dark") === "#1e1f22" && defaultColor("kakao", "other", "dark") === "#3b3f45" && defaultColor("memo", "memo", "light") === "#fff6bf");
 		(globalThis as any).document = { body: { classList: { contains: (c: string) => c === "theme-dark" } } };
 		check("시스템이면 옵시디언 화면 따라감", defaultColor("twitter", "bg", "system") === "#000000");
@@ -403,6 +410,16 @@ function check(name: string, ok: boolean, detail: unknown = "") {
 		check("모르는 칸·빈 칸은 그대로", f("{이름} {} {YYYYY}") === "{이름} {} {YYYYY}");
 	}
 
+	console.log("영어 날짜 칸");
+	{
+		const now = new Date(2026, 11, 8, 15, 12); // 2026-12-08 화 15:12
+		check("{day}", fillTemplate("{day}", now, "12") === "Tuesday");
+		check("{date}", fillTemplate("[{date}]", now, "12") === "[Tuesday, December 8, 2026]", fillTemplate("[{date}]", now, "12"));
+		check("{time} 12시간", fillTemplate("{time}", now, "12") === "3:12 PM" && fillTemplate("{time}", new Date(2026, 0, 1, 0, 5), "12") === "12:05 AM");
+		check("{time} 24시간", fillTemplate("{time}", now, "24") === "15:12");
+		check("한국어 칸과 섞어 씀", fillTemplate("{요일} {day}", now, "12") === "화요일 Tuesday");
+	}
+
 	console.log("1.7.0: 묶음 파일");
 	{
 		const all = ["kakao", "eta", "dc", "twitter", "memo"] as any;
@@ -425,7 +442,7 @@ function check(name: string, ok: boolean, detail: unknown = "") {
 		const pl: any = new (Mimic as any)(app);
 		await pl.onload();
 		const s = pl.settings;
-		s.skins.kakao.people = [{ name: "민지", image: "민지", color: "" }, { name: "곰", image: "곰.png", color: "" }, { name: "유피", image: "유피.jpg", color: "" }];
+		put(pl, "kakao", [{ name: "민지", image: "민지", color: "" }, { name: "곰", image: "곰.png", color: "" }, { name: "유피", image: "유피.jpg", color: "" }]);
 		check("폴더 안 정했으면 지금처럼 볼트 전체에서", pl.avatarUrl("kakao", "곰", "") === "app://vault/딴데/곰.png");
 		s.imageFolder = "사진/프로필/";
 		check("폴더 정하면 이름만으로", pl.avatarUrl("kakao", "민지", "") === "app://vault/사진/프로필/민지.png" && pl.avatarUrl("kakao", "유피", "") === "app://vault/사진/프로필/유피.jpg");
@@ -443,12 +460,12 @@ function check(name: string, ok: boolean, detail: unknown = "") {
 		s.imageFolder = "사진/프로필";
 
 		console.log("1.7.0: 테마 속 사람·묶음 내보내기·가져오기");
-		s.skins.kakao.people = [{ name: "민지", image: "민지", color: "" }];
+		put(pl, "kakao", [{ name: "민지", image: "민지", color: "" }]);
 		const t = pl.saveTheme("kakao", "특별", true);
 		check("테마에 사람도 저장", t.people?.kakao?.[0]?.name === "민지");
-		s.skins.kakao.people = [{ name: "나연", image: "", color: "" }];
-		pl.applyTheme("kakao", t.id);
-		check("테마 고르면 사람 목록에 더해짐", s.skins.kakao.people.map((p: any) => p.name).join() === "나연,민지");
+		put(pl, "kakao", [{ name: "나연", image: "", color: "" }]);
+		await pl.applyTheme("kakao", t.id);
+		check("테마 고르면 사람 목록에 더해짐 (없던 사람은 테마 이름 그룹으로)", pl.people.list("kakao").map((p: any) => p.name).join() === "나연,민지" && pl.people.group("특별")?.people.kakao[0].name === "민지", pl.people.groups);
 		pl.saveTheme("kakao", "특별", false);
 		check("사람 빼고 다시 저장하면 테마에서 빠짐", !t.people);
 		s.skins.kakao.template = "[{YYYY}.{MM}.{DD}]";
@@ -467,7 +484,7 @@ function check(name: string, ok: boolean, detail: unknown = "") {
 		const res = await other.importBundle(b, "묶음.json", ["people", "clocks"]);
 		const o = other.settings;
 		check("고른 것만 들어옴 (틀·적용할 곳은 안 들어옴)", o.skins.kakao.clock === "24" && o.skins.kakao.template === "" && o.memoScope.length === 0);
-		check("사람만 가져오면 바로 목록에, 그림은 사진 폴더에 파일로", res.people === 2 && o.skins.kakao.people.find((p: any) => p.name === "민지").image === "민지" && app2.files.some((f: any) => f.path === "프사/민지.png") && other.avatarUrl("kakao", "민지", "") === "app://vault/프사/민지.png", o.skins.kakao.people);
+		check("사람만 가져오면 바로 목록에, 그림은 사진 폴더에 파일로", res.people === 2 && other.people.find("kakao", "민지").image === "민지" && app2.files.some((f: any) => f.path === "프사/민지.png") && other.avatarUrl("kakao", "민지", "") === "app://vault/프사/민지.png" && app2.files.some((f: any) => f.path === "mimic-people/묶음.json"), other.people.groups);
 		await other.importBundle(b, "묶음.json", ["people"]);
 		check("다시 가져와도 사진 안 늘어남", app2.files.filter((f: any) => f.path.startsWith("프사/")).length === 1);
 
@@ -475,9 +492,9 @@ function check(name: string, ok: boolean, detail: unknown = "") {
 		const b2 = other.readBundleText(withLook, "특별팩.json");
 		const r5 = await other.importBundle(b2, "특별팩.json", ["looks", "people"]);
 		check("겉모양과 함께면 사람은 테마에 붙음", !!r5.theme && r5.theme.people.kakao.length === 2 && o.skins.kakao.theme !== r5.theme.id);
-		o.skins.kakao.people = [];
-		other.applyTheme("kakao", r5.theme.id);
-		check("그 테마 고르면 사람 들어옴", o.skins.kakao.people.length === 2 && o.skins.kakao.look.mode === "dark");
+		put(other, "kakao", []);
+		await other.applyTheme("kakao", r5.theme.id);
+		check("그 테마 고르면 사람 들어옴", other.people.list("kakao").length === 2 && o.skins.kakao.look.mode === "dark");
 		const r6 = await other.importBundle(b2, "특별팩.json", ["looks"]);
 		check("사람 끄고 다시 가져오면 테마에서 사람 빠짐", r6.theme.id === r5.theme.id && !r6.theme.people);
 		const saved = JSON.parse(JSON.stringify(o));
@@ -503,9 +520,13 @@ function check(name: string, ok: boolean, detail: unknown = "") {
 		check("테마 폴더 숨기기: 처음엔 켜짐", !!hide && hide.parts[0].value === true && pl.settings.hideThemeFolder === true);
 		await hide.parts[0].change(false);
 		check("끄면 저장됨", pl.settings.hideThemeFolder === false && pl.data.hideThemeFolder === false);
+		const hideP = rs.find((r: any) => r.name === "탐색기에서 사람 폴더 숨기기");
+		check("사람 폴더 숨기기: 처음엔 켜짐", !!hideP && hideP.parts[0].value === true && pl.settings.hidePeopleFolder === true);
+		await hideP.parts[0].change(false);
+		check("사람 폴더 숨기기 끄면 저장됨", pl.settings.hidePeopleFolder === false && pl.data.hidePeopleFolder === false);
 		check("숨기기 CSS: 그 폴더 줄만, 따옴표 걸러냄", explorerHideCss("mimic-themes").includes('.nav-folder-title[data-path="mimic-themes"]') && explorerHideCss('an"b\\c').includes('data-path="anbc"'));
 		pl.settings.tab = "kakao";
-		pl.settings.skins.kakao.people = [{ name: "민지", image: "", color: "" }];
+		put(pl, "kakao", [{ name: "민지", image: "", color: "" }]);
 		tab.display();
 		rs = drawn.splice(0);
 		const btn = (r: any) => r?.parts.some((p: any) => p.kind === "extra" && p.click);
@@ -516,6 +537,71 @@ function check(name: string, ok: boolean, detail: unknown = "") {
 		const m: any = opened.pop();
 		const ms = drawn.splice(0);
 		check("테마 저장 창에 사람 함께 저장 칸", m?.titleEl.text === "테마 저장" && ms.some((r: any) => r.name === "사람 목록도 함께 저장"));
+	}
+
+	console.log("사람 그룹 (볼트 파일)");
+	{
+		const app = fakeApp([
+			["mimic-people/학교.json", JSON.stringify({ type: "mimic-people", version: 1, people: { kakao: [{ name: "민지", image: "a.png" }] } })],
+			["mimic-people/2 회사.json", JSON.stringify({ type: "mimic-people", version: 1, people: { kakao: [{ name: "민지", image: "b.png" }, { name: "도윤", image: "" }], memo: [{ name: "너", color: "#00ff00" }] } })],
+			["mimic-people/메모.json", "그냥 글"],
+			["mimic-people/안/깊은.json", JSON.stringify({ type: "mimic-people", people: {} })],
+		]);
+		const pl: any = new (Mimic as any)(app);
+		await pl.onload();
+		const st = pl.people;
+		check("폴더 바로 안의 미믹 사람 파일만, 이름 순", st.groups.map((g: any) => g.name).join() === "2 회사,학교", st.groups.map((g: any) => g.name));
+		check("같은 이름은 앞 그룹 것", st.find("kakao", "민지").image === "b.png" && st.list("kakao").length === 2);
+		check("가려진 사람 알려 줌", st.shadowed("kakao", st.group("학교"), st.group("학교").people.kakao[0])?.name === "2 회사");
+		check("메모장 색은 그룹에서", JSON.stringify(pl.look("memo").people) === '{"너":"#00ff00"}');
+
+		const g = st.group("학교");
+		g.people.kakao.push({ name: "하린", image: "", color: "" });
+		await st.save(g);
+		const f = app.files.find((x: any) => x.path === "mimic-people/학교.json");
+		check("고치면 그 그룹 파일에 씀", JSON.parse(f.data).people.kakao[1].name === "하린");
+		check("내가 쓴 파일 알림은 무시", (await st.changed(f.path, f.data)) === false);
+		const remote = JSON.stringify({ type: "mimic-people", version: 1, people: { kakao: [{ name: "서아", image: "" }] } });
+		f.data = remote;
+		check("다른 기기에서 바뀌면 다시 읽음", (await st.changed(f.path, remote)) === true && !!st.find("kakao", "서아") && !st.find("kakao", "하린"));
+
+		const ng = await st.addGroup("학교");
+		check("겹치는 이름은 번호 붙여 새 그룹", ng.name === "학교 2" && app.files.some((x: any) => x.path === "mimic-people/학교 2.json"));
+		check("이미 있는 이름으로는 못 바꿈", (await st.renameGroup(ng, "학교")) === false);
+		await st.renameGroup(ng, "동아리/1");
+		check("이름 바꾸면 파일도 (못 쓰는 글자는 빈칸)", ng.name === "동아리 1" && app.files.some((x: any) => x.path === "mimic-people/동아리 1.json") && !app.files.some((x: any) => x.path === "mimic-people/학교 2.json"));
+		check("내가 바꾼 이름 알림은 무시", (await st.changed("mimic-people/학교 2.json", null)) === false);
+		await st.removeGroup(ng);
+		check("그룹 지우면 파일도", !app.files.some((x: any) => x.path.startsWith("mimic-people/동아리")) && !st.group("동아리 1"));
+
+		pl.settings.tab = "kakao";
+		const tab: any = new (Mimic as any).SettingTabForTest(pl.app, pl);
+		drawn.splice(0);
+		tab.display();
+		const rs = drawn.splice(0);
+		const head = rs.find((r: any) => r.name === "학교");
+		check("설정 화면: 그룹 줄과 그 안 사람", !!head && head.desc === "1명" && rs.some((r: any) => r.parts[0]?.kind === "text" && r.parts[0].value === "서아"));
+		const nameBox = rs.find((r: any) => r.parts[0]?.kind === "text" && r.parts[0].value === "서아");
+		await nameBox.parts[0].change("민지");
+		check("이름 고치면 파일에 쓰이고 가려짐 표시", JSON.parse(app.files.find((x: any) => x.path === "mimic-people/학교.json").data).people.kakao[0].name === "민지" && nameBox.desc === "2 회사 그룹의 같은 이름이 먼저 쓰입니다", nameBox.desc);
+	}
+
+	console.log("사람 그룹: 처음 쓰기");
+	{
+		const app = fakeApp([]);
+		const pl: any = new (Mimic as any)(app);
+		await pl.onload();
+		pl.settings.tab = "twitter";
+		const tab: any = new (Mimic as any).SettingTabForTest(pl.app, pl);
+		drawn.splice(0);
+		tab.display();
+		const rs = drawn.splice(0);
+		const after = rs.slice(rs.findIndex((r: any) => r.name === "프로필 사진" && r.heading));
+		const addBtn = after.flatMap((r: any) => r.parts).find((p: any) => p.kind === "button" && p.click);
+		check("그룹이 없을 때 추가 버튼", !!addBtn);
+		await addBtn.click();
+		drawn.splice(0);
+		check("누르면 '기본' 그룹 파일이 생기고 빈 사람 한 줄", pl.people.groups[0]?.name === "기본" && pl.people.groups[0].people.twitter.length === 1 && app.files.some((x: any) => x.path === "mimic-people/기본.json"));
 	}
 
 	console.log("1.7.0: 글꼴 담기·스니펫");

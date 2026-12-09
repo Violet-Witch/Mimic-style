@@ -2,10 +2,11 @@ import {
 	App, Editor, MarkdownPostProcessorContext, MarkdownView, Modal, Notice, Platform, Plugin, PluginSettingTab, Setting, TAbstractFile, TFile, TFolder, TextComponent, addIcon, normalizePath,
 } from "obsidian";
 import { BLOCK_SKINS, Clock, MemoItem, SKINS, Skin, TEMPLATES, blockName, findBlockLine, parseMemo, templateInsert } from "./parse";
+import { DEFAULT_GROUP, PEOPLE_FOLDER, PeopleStore, isPeoplePath } from "./people";
 import { Look, renderBlock, renderMemoSection } from "./render";
 import {
 	BUNDLE_PARTS, Bundle, BundlePart, FONT_EXT, IMAGE_EXT, LookValues, Mode, Person, SnippetFont, Theme, bundleParts, bundleText, cleanLook, cleanPeople,
-	decodeDataUrl, decodeFontUrl, defaultLook, emptyBundle, fileFamily, fontCss, fontDataUrl, mergePeople, readBundle, readThemeFile, safeName, scopeCss, snippetFonts,
+	decodeDataUrl, decodeFontUrl, defaultLook, emptyBundle, fileFamily, fontCss, fontDataUrl, readBundle, readThemeFile, safeName, scopeCss, snippetFonts,
 	themeLabel,
 } from "./themes";
 
@@ -16,7 +17,6 @@ interface SkinSettings {
 	theme: string; // "system"·"light"·"dark" 기본색 · "custom" 사용자 설정 · 저장한 테마 id
 	template: string; // 비면 기본 틀
 	clock: Clock;
-	people: Person[];
 }
 
 export interface Settings {
@@ -27,6 +27,9 @@ export interface Settings {
 	imageFolder: string; // 사진 폴더: 정해 두면 파일 이름만 써도 여기서 먼저 찾음 (비면 볼트 전체)
 	hideThemeFolder: boolean; // 파일 탐색기에서 테마 폴더 숨기기 (폴더·파일은 그대로라 동기화·가져오기는 됨)
 	hideFontFolder: boolean; // 파일 탐색기에서 글꼴 폴더 숨기기
+	hidePeopleFolder: boolean; // 파일 탐색기에서 사람 폴더 숨기기 (파일은 그대로라 동기화됨)
+	/** 1.7.0까지 설정 안에 있던 사람 목록. 켤 때 사람 폴더의 '기본' 그룹으로 옮기고 비움 */
+	legacyPeople: Partial<Record<Skin, Person[]>>;
 }
 
 export const THEME_FOLDER = "mimic-themes";
@@ -41,7 +44,7 @@ export const ICON_SVG = `<g transform="scale(4.1667)" fill="none" stroke="curren
 export const THANKS = "슈크림 / 슈쥬 / 내 3번 자아 / 보라괴물";
 export const FONT_FOLDER = "fonts";
 
-const skinDefaults = (skin: Skin): SkinSettings => ({ look: defaultLook(skin), theme: "system", template: "", clock: "12", people: [] });
+const skinDefaults = (skin: Skin): SkinSettings => ({ look: defaultLook(skin), theme: "system", template: "", clock: "12" });
 
 export const PRESETS: { id: Mode; label: string }[] = [
 	{ id: "system", label: "시스템" },
@@ -57,7 +60,7 @@ const presetOf = (l: LookValues): string => (noColors(l) ? l.mode : "custom");
 export function defaults(): Settings {
 	const skins = {} as Record<Skin, SkinSettings>;
 	for (const { id } of SKINS) skins[id] = skinDefaults(id);
-	return { tab: "kakao", skins, themes: [], memoScope: [], imageFolder: "", hideThemeFolder: true, hideFontFolder: false };
+	return { tab: "kakao", skins, themes: [], memoScope: [], imageFolder: "", hideThemeFolder: true, hideFontFolder: false, hidePeopleFolder: true, legacyPeople: {} };
 }
 
 const people = cleanPeople;
@@ -71,6 +74,9 @@ export function loadSettings(saved: any): Settings {
 	if (typeof saved.imageFolder === "string") s.imageFolder = saved.imageFolder;
 	if (typeof saved.hideThemeFolder === "boolean") s.hideThemeFolder = saved.hideThemeFolder;
 	if (typeof saved.hideFontFolder === "boolean") s.hideFontFolder = saved.hideFontFolder;
+	if (typeof saved.hidePeopleFolder === "boolean") s.hidePeopleFolder = saved.hidePeopleFolder;
+	const keepOld = (id: Skin, list: Person[]) => { if (list.length) s.legacyPeople[id] = list; };
+	for (const { id } of SKINS) keepOld(id, people(saved.legacyPeople?.[id]));
 	if (Array.isArray(saved.themes)) {
 		for (const t of saved.themes) {
 			if (!t || typeof t.id !== "string" || typeof t.name !== "string") continue;
@@ -97,7 +103,7 @@ export function loadSettings(saved: any): Settings {
 			else if (!isPreset(k.theme) && k.theme !== "custom" && !s.themes.some((t) => t.id === k.theme && t.skins[id])) k.theme = "custom";
 			k.template = typeof old.template === "string" ? old.template : "";
 			k.clock = old.clock === "24" ? "24" : "12";
-			k.people = people(old.people);
+			keepOld(id, people(old.people));
 			continue;
 		}
 		// ── 1.1.0 이하에서 옮기기
@@ -114,7 +120,7 @@ export function loadSettings(saved: any): Settings {
 			if (saved.clock === "24") k.clock = "24";
 		}
 		if (id === "eta" && typeof old.image === "string") l.avatar = old.image;
-		if (id === "kakao" || id === "twitter") k.people = people(old.profiles ?? saved.profiles);
+		if (id === "kakao" || id === "twitter") keepOld(id, people(old.profiles ?? saved.profiles));
 		k.theme = presetOf(l);
 	}
 	return s;
@@ -155,6 +161,9 @@ export default class Mimic extends Plugin {
 	/** 테스트에서 설정 화면을 흉내 내어 그려 보려고 */
 	static SettingTabForTest: any;
 	settings!: Settings;
+	/** 사람 그룹 (볼트의 사람 폴더 파일들) */
+	people!: PeopleStore;
+	private settingTab: MimicSettingTab | null = null;
 	installedFonts: string[] = []; // 컴퓨터에 설치된 글꼴 (불러왔을 때만)
 	snippetFontList: SnippetFont[] = []; // 스니펫 CSS의 @font-face (설정 화면을 열 때 읽음)
 	private styleEl: HTMLStyleElement | null = null;
@@ -163,9 +172,11 @@ export default class Mimic extends Plugin {
 
 	async onload() {
 		this.settings = loadSettings((await this.loadData()) ?? (await this.oldData()));
-		this.addSettingTab(new MimicSettingTab(this.app, this));
+		this.people = new PeopleStore(this.peopleIO());
+		this.settingTab = new MimicSettingTab(this.app, this);
+		this.addSettingTab(this.settingTab);
 		addIcon(ICON_ID, ICON_SVG);
-		this.addRibbonIcon(ICON_ID, "미믹 설정", () => this.openSettings());
+		this.addRibbonIcon(ICON_ID, "미믹", () => this.openSettings());
 		if (typeof document !== "undefined" && document.head) {
 			this.styleEl = document.createElement("style");
 			this.styleEl.id = "mimic-user-css";
@@ -190,6 +201,20 @@ export default class Mimic extends Plugin {
 				name: `${label} 틀 넣기`,
 				editorCallback: (editor: Editor) => insertText(editor, this.template(id)),
 			});
+		}
+
+		// 사람 그룹: 볼트가 다 읽힌 뒤 불러오고, 다른 기기에서 바뀌어 들어오면 다시 읽음
+		const ws: any = this.app.workspace;
+		if (ws.onLayoutReady) ws.onLayoutReady(() => void this.loadPeople());
+		else await this.loadPeople();
+		const vault: any = this.app.vault;
+		if (vault.on) {
+			const watch = (f: TAbstractFile, old?: string) => {
+				const path = (f as any).path as string;
+				if (isPeoplePath(path) || (old && isPeoplePath(old))) void this.peopleFileChanged(f, old);
+			};
+			for (const ev of ["create", "modify", "delete"]) this.registerEvent(vault.on(ev, (f: TAbstractFile) => watch(f)));
+			this.registerEvent(vault.on("rename", (f: TAbstractFile, old: string) => watch(f, old)));
 		}
 
 		// 사과의 메모장: 고른 폴더·파일의 노트를 읽기 모드에서 조각마다 바꿔 그림
@@ -227,6 +252,75 @@ export default class Mimic extends Plugin {
 		this.styleEl?.remove();
 	}
 
+	// ── 사람 그룹 ───────────────────────────────────────
+
+	private peopleIO() {
+		const vault: any = this.app.vault;
+		const file = (path: string) => {
+			const f = vault.getAbstractFileByPath(normalizePath(path));
+			return f instanceof TFile ? f : null;
+		};
+		return {
+			list: async () => {
+				const out: { path: string; text: string }[] = [];
+				for (const f of vault.getFiles() as TFile[]) if (isPeoplePath(f.path)) out.push({ path: f.path, text: await vault.read(f) });
+				return out;
+			},
+			write: async (path: string, text: string) => {
+				const f = file(path);
+				if (f) await vault.modify(f, text);
+				else {
+					await this.ensureFolder(PEOPLE_FOLDER);
+					await vault.create(normalizePath(path), text);
+				}
+			},
+			rename: async (from: string, to: string) => {
+				const f = file(from);
+				if (!f) return;
+				const fm: any = (this.app as any).fileManager;
+				if (fm?.renameFile) await fm.renameFile(f, normalizePath(to));
+				else await vault.rename(f, normalizePath(to));
+			},
+			remove: async (path: string) => {
+				const f = file(path);
+				if (!f) return;
+				const fm: any = (this.app as any).fileManager;
+				if (fm?.trashFile) await fm.trashFile(f);
+				else await vault.trash(f, true);
+			},
+			exists: (path: string) => !!vault.getAbstractFileByPath(normalizePath(path)),
+		};
+	}
+
+	/** 사람 그룹 읽기. 옛 설정 속 사람이 남아 있으면 '기본' 그룹으로 옮김 */
+	async loadPeople() {
+		try {
+			await this.people.load();
+			const old = this.settings.legacyPeople;
+			const skins = (Object.keys(old) as Skin[]).filter((x) => old[x]?.length);
+			if (!skins.length) return;
+			for (const x of skins) await this.people.merge(x, old[x]!, DEFAULT_GROUP);
+			this.settings.legacyPeople = {};
+			await this.saveData(this.settings);
+		} catch (e) {
+			console.error("[미믹] 사람 폴더를 못 읽음", e);
+		} finally {
+			this.rerender();
+		}
+	}
+
+	/** 사람 파일이 바뀌었다는 알림 (내가 쓴 것이면 무시) */
+	async peopleFileChanged(f: TAbstractFile, old?: string) {
+		const path = (f as any).path as string;
+		const gone = !this.app.vault.getAbstractFileByPath(path);
+		const text = !gone && f instanceof TFile ? await this.app.vault.read(f) : null;
+		let changed = await this.people.changed(old ?? path, old ? null : text);
+		if (!changed && old) changed = await this.people.changed(path, text);
+		if (!changed) return;
+		this.rerender();
+		this.settingTab?.refreshIfOpen();
+	}
+
 	// ── 그리기 ─────────────────────────────────────────
 
 	template(skin: Skin, now = new Date()): string {
@@ -238,7 +332,7 @@ export default class Mimic extends Plugin {
 		const k = this.settings.skins[skin];
 		const l = k.look;
 		const people: Record<string, string> = {};
-		for (const p of k.people) if (p.name.trim() && p.color) people[p.name.trim()] = p.color;
+		for (const p of this.people.list(skin)) if (p.color) people[p.name.trim()] = p.color;
 		return {
 			mode: l.mode, font: fontCss(l.font), bg: l.bg, transparent: l.transparent, bubble: l.bubble,
 			mine: l.mine, other: l.other, memo: l.memo, rule: l.rule, showOthers: l.showOthers, people,
@@ -292,7 +386,7 @@ export default class Mimic extends Plugin {
 		const k = this.settings.skins[skin];
 		const norm = (s: string) => s.trim().replace(/^@/, "");
 		const want = norm(key);
-		const own = want && skin !== "eta" ? k.people.find((p) => norm(p.name) === want)?.image ?? "" : "";
+		const own = want && skin !== "eta" ? this.people.find(skin, want)?.image ?? "" : "";
 		return (own && this.imageUrl(own, sourcePath)) || this.imageUrl(k.look.avatar, sourcePath);
 	}
 
@@ -399,6 +493,7 @@ export default class Mimic extends Plugin {
 		}
 		if (this.settings.hideThemeFolder) parts.push(explorerHideCss(THEME_FOLDER));
 		if (this.settings.hideFontFolder) parts.push(explorerHideCss(FONT_FOLDER));
+		if (this.settings.hidePeopleFolder) parts.push(explorerHideCss(PEOPLE_FOLDER));
 		if (this.styleEl) this.styleEl.textContent = parts.join("\n");
 		return bad;
 	}
@@ -525,7 +620,7 @@ export default class Mimic extends Plugin {
 	}
 
 	/** 시스템·라이트·다크: 그 밝기의 기본색으로(직접 고른 색만 지움) / 저장한 테마: 그 모양 그대로 */
-	applyTheme(skin: Skin, id: string) {
+	async applyTheme(skin: Skin, id: string) {
 		const k = this.settings.skins[skin];
 		if (id === "custom") return;
 		if (isPreset(id)) {
@@ -539,7 +634,7 @@ export default class Mimic extends Plugin {
 		k.look = { ...t.skins[skin]! };
 		k.theme = id;
 		const ppl = t.people?.[skin];
-		if (ppl?.length) k.people = mergePeople(k.people, ppl);
+		if (ppl?.length) await this.people.merge(skin, ppl, t.name);
 	}
 
 	/** 탭 초기화: 모양·색·글꼴·추가 CSS·틀·시간 형식. 사람 목록·적용할 곳·저장한 테마는 남김 */
@@ -563,7 +658,7 @@ export default class Mimic extends Plugin {
 			this.settings.themes.push(t);
 		}
 		t.skins[skin] = { ...k.look };
-		const ppl = k.people.filter((p) => p.name.trim()).map((p) => ({ ...p }));
+		const ppl = this.people.list(skin).map((p) => ({ ...p }));
 		if (withPeople && ppl.length) t.people = { ...t.people, [skin]: ppl };
 		else if (t.people) {
 			delete t.people[skin];
@@ -654,7 +749,7 @@ export default class Mimic extends Plugin {
 			if (Object.keys(ppl).length) t.people = ppl;
 			theme = this.addTheme(t);
 		} else {
-			for (const { id } of SKINS) if (ppl[id]) this.settings.skins[id].people = mergePeople(this.settings.skins[id].people, ppl[id]!);
+			for (const { id } of SKINS) if (ppl[id]) await this.people.merge(id, ppl[id]!, b.name || DEFAULT_GROUP);
 		}
 		for (const { id } of SKINS) {
 			if (want.has("templates") && typeof b.templates[id] === "string") this.settings.skins[id].template = b.templates[id]!;
@@ -697,8 +792,7 @@ export default class Mimic extends Plugin {
 			}
 			if (want.has("people") && s !== "eta" && s !== "dc") {
 				const list: Person[] = [];
-				for (const p of k.people) {
-					if (!p.name.trim()) continue;
+				for (const p of this.people.list(s)) {
 					const image = p.image.trim() && !p.image.startsWith("data:") ? (await this.dataUrl(p.image)) ?? "" : p.image;
 					list.push({ ...p, image });
 				}
@@ -927,7 +1021,7 @@ class MimicSettingTab extends PluginSettingTab {
 			if (!same) d.addOption("@mixed", "탭마다 다름");
 			d.setValue(same ? values[0] : "@mixed").onChange(async (v) => {
 				if (v === "@mixed") return;
-				for (const x of skins) pl.applyTheme(x, v);
+				for (const x of skins) await pl.applyTheme(x, v);
 				this.typingFont = false;
 				await this.save();
 				this.display();
@@ -938,12 +1032,12 @@ class MimicSettingTab extends PluginSettingTab {
 			const k = pl.settings.skins[skin];
 			row.addExtraButton((b) => b.setIcon("save").setTooltip("테마 저장").onClick(() => {
 				const cur = pl.settings.themes.find((t) => t.id === k.theme && !t.file);
-				const canPeople = hasPeople(skin) && k.people.some((p) => p.name.trim());
+				const canPeople = hasPeople(skin) && pl.people.list(skin).length > 0;
 				new NameModal(this.app, "테마 저장", cur?.name ?? "", async (name, withPeople) => {
 					pl.saveTheme(skin, name, withPeople);
 					await this.save();
 					this.display();
-				}, canPeople ? { toggle: "사람 목록도 함께 저장", toggleDesc: "이 테마를 고르면 담아 둔 사람들이 사람 목록에 더해집니다.", toggleValue: !!cur?.people?.[skin] } : {}).open();
+				}, canPeople ? { toggle: "사람 목록도 함께 저장", toggleDesc: "이 테마를 고르면 담아 둔 사람들이 테마 이름의 그룹으로 더해집니다. 이미 있는 이름은 그 자리에서 바뀝니다.", toggleValue: !!cur?.people?.[skin] } : {}).open();
 			}));
 			const t = pl.settings.themes.find((x) => x.id === k.theme);
 			if (t) {
@@ -998,6 +1092,13 @@ class MimicSettingTab extends PluginSettingTab {
 			.setDesc(`파일 탐색기에서 ${FONT_FOLDER} 폴더를 안 보이게 합니다. 글꼴 목록에는 그대로 나옵니다.`)
 			.addToggle((t) => t.setValue(pl.settings.hideFontFolder).onChange(async (v) => {
 				pl.settings.hideFontFolder = v;
+				await this.save();
+			}));
+		new Setting(el)
+			.setName("탐색기에서 사람 폴더 숨기기")
+			.setDesc(`파일 탐색기에서 ${PEOPLE_FOLDER} 폴더를 안 보이게 합니다. 폴더와 파일은 그대로 있어서 사람 그룹은 똑같이 동기화됩니다. 그룹 파일을 직접 보거나 이름을 바꾸려면 끄면 됩니다.`)
+			.addToggle((t) => t.setValue(pl.settings.hidePeopleFolder).onChange(async (v) => {
+				pl.settings.hidePeopleFolder = v;
 				await this.save();
 			}));
 
@@ -1100,7 +1201,7 @@ class MimicSettingTab extends PluginSettingTab {
 		}
 		const tpl = new Setting(el)
 			.setName("내 틀")
-			.setDesc("{날짜}, {시간}은 넣는 순간의 날짜와 시간으로 바뀝니다. 하나씩 쓰려면 {YYYY} {YY} {MM} {M} {DD} {D} {요일} {HH} {H} {mm}")
+			.setDesc("{날짜}, {시간}은 넣는 순간의 날짜와 시간으로 바뀝니다. 영어로는 {date}, {time}, {day}(요일). 하나씩 쓰려면 {YYYY} {YY} {MM} {M} {DD} {D} {요일} {HH} {H} {mm}")
 			.setClass("mimic-template");
 		tpl.addExtraButton((b) => b.setIcon("rotate-ccw").setTooltip("되돌리기").onClick(async () => {
 			k.template = "";
@@ -1115,35 +1216,104 @@ class MimicSettingTab extends PluginSettingTab {
 		});
 
 		// ── 사람
-		if (skin === "kakao" || skin === "twitter" || skin === "memo") {
-			new Setting(el)
-				.setName(skin === "memo" ? "사람" : "프로필 사진")
-				.setDesc(skin === "twitter"
-					? "아이디(또는 이름)와 사진을 짝지어 둡니다. 사진 칸 옆 버튼으로 기기의 사진을 가져오거나, 칸에 사진을 끌어다 놓을 수 있습니다."
-					: skin === "memo" ? "이름마다 말풍선 색과 프로필 사진을 정합니다. 사진 칸 옆 버튼으로 기기의 사진을 가져올 수 있습니다." : "이름과 사진을 짝지어 둡니다. 사진 칸 옆 버튼으로 기기의 사진을 가져오거나, 칸에 사진을 끌어다 놓을 수 있습니다.")
-				.setHeading();
-			k.people.forEach((p, i) => {
-				const row = new Setting(el);
-				const status = () => (!p.image.trim() || p.image.startsWith("data:") ? "" : pl.imageFile(p.image) ? "" : "사진 파일을 찾을 수 없음");
+		if (hasPeople(skin)) this.peopleSection(el, skin);
+	}
+
+	/** 열려 있는 그룹 (닫으면 그룹 이름 줄만 보임). 기기마다 따로라 설정에 안 남김 */
+	private closedGroups = new Set<string>();
+
+	/** 다른 기기에서 사람 파일이 바뀌어 들어오면, 설정 화면이 열려 있을 때만 다시 그림 */
+	refreshIfOpen() {
+		const el: any = this.containerEl;
+		if (el?.isConnected === false) return;
+		if (el?.isConnected === undefined && !el?.children?.length) return;
+		this.display();
+	}
+
+	/** 사람: 그룹(폴더)마다 묶어서. 그룹 하나가 사람 폴더의 파일 하나 */
+	private peopleSection(el: HTMLElement, skin: Skin) {
+		const pl = this.plugin;
+		const k = pl.settings.skins[skin];
+		const store = pl.people;
+		new Setting(el)
+			.setName(skin === "memo" ? "사람" : "프로필 사진")
+			.setDesc((skin === "twitter"
+				? "아이디(또는 이름)와 사진을 짝지어 둡니다. 사진 칸 옆 버튼으로 기기의 사진을 가져오거나, 칸에 사진을 끌어다 놓을 수 있습니다."
+				: skin === "memo" ? "이름마다 말풍선 색과 프로필 사진을 정합니다. 사진 칸 옆 버튼으로 기기의 사진을 가져올 수 있습니다." : "이름과 사진을 짝지어 둡니다. 사진 칸 옆 버튼으로 기기의 사진을 가져오거나, 칸에 사진을 끌어다 놓을 수 있습니다.")
+				+ ` 그룹마다 볼트의 ${PEOPLE_FOLDER} 폴더에 파일로 저장되어 기기끼리 동기화됩니다. 같은 이름이 여러 그룹에 있으면 위쪽 그룹이 쓰입니다.`)
+			.setHeading();
+		const redraw = () => this.display();
+		for (const g of store.groups) {
+			const list = (g.people[skin] ??= []);
+			const open = !this.closedGroups.has(g.path);
+			const head = new Setting(el).setName(g.name).setDesc(`${list.length}명`).setClass("mimic-group");
+			head.addExtraButton((b) => b.setIcon(open ? "chevron-up" : "chevron-down").setTooltip(open ? "접기" : "펼치기").onClick(() => {
+				if (open) this.closedGroups.add(g.path);
+				else this.closedGroups.delete(g.path);
+				redraw();
+			}));
+			head.addExtraButton((b) => b.setIcon("pencil").setTooltip("그룹 이름 바꾸기").onClick(() => {
+				new NameModal(this.app, "그룹 이름 바꾸기", g.name, async (name) => {
+					if (!(await store.renameGroup(g, name))) new Notice(`이미 있는 그룹 이름입니다: ${name}`);
+					redraw();
+				}).open();
+			}));
+			head.addExtraButton((b) => b.setIcon("trash").setTooltip("그룹 삭제").onClick(() => {
+				const all = Object.values(g.people).reduce((n, l) => n + (l?.length ?? 0), 0);
+				new ConfirmModal(this.app, "그룹 삭제", `${g.name} 그룹을 지웁니다. 다른 탭의 사람까지 ${all}명이 함께 지워집니다. 파일은 휴지통으로 갑니다.`, "삭제", async () => {
+					await store.removeGroup(g);
+					pl.rerender();
+					redraw();
+				}).open();
+			}));
+			if (!open) continue;
+			list.forEach((p, i) => {
+				const row = new Setting(el).setClass("mimic-group-person");
+				const status = () => {
+					const by = store.shadowed(skin, g, p);
+					if (by) return `${by.name} 그룹의 같은 이름이 먼저 쓰입니다`;
+					return !p.image.trim() || p.image.startsWith("data:") ? "" : pl.imageFile(p.image) ? "" : "사진 파일을 찾을 수 없음";
+				};
+				const save = async () => {
+					row.setDesc(status());
+					await store.save(g);
+					pl.rerender();
+				};
 				row.setDesc(status());
-				row.addText((t) => t.setPlaceholder(skin === "twitter" ? "@아이디" : "이름").setValue(p.name).onChange(async (v) => { p.name = v; await this.save(); }));
+				row.addText((t) => t.setPlaceholder(skin === "twitter" ? "@아이디" : "이름").setValue(p.name).onChange(async (v) => { p.name = v; await save(); }));
 				if (skin === "memo") {
-					row.addColorPicker((c) => c.setValue(p.color || defaultColor("memo", "other", k.look.mode)).onChange(async (v) => { p.color = v; await this.save(); }));
+					row.addColorPicker((c) => c.setValue(p.color || defaultColor("memo", "other", k.look.mode)).onChange(async (v) => { p.color = v; await save(); }));
 				}
-				this.imageInput(row, p.image.startsWith("data:") ? "" : p.image, pl.imageDir() ? "민지" : "사진/민지.png", () => p.name.trim().replace(/^@/, ""), async (v) => { p.image = v; row.setDesc(status()); await this.save(); });
+				this.imageInput(row, p.image.startsWith("data:") ? "" : p.image, pl.imageDir() ? "민지" : "사진/민지.png", () => p.name.trim().replace(/^@/, ""), async (v) => { p.image = v; await save(); });
 				row.addExtraButton((b) => b.setIcon("trash").setTooltip("삭제").onClick(async () => {
-					k.people.splice(i, 1);
-					await this.save();
-					this.display();
+					list.splice(i, 1);
+					await store.save(g);
+					pl.rerender();
+					redraw();
 				}));
 			});
-			new Setting(el).addButton((b) => b.setButtonText("추가").setCta().onClick(async () => {
-				k.people.push({ name: "", image: "", color: "" });
-				await this.save();
-				this.display();
+			new Setting(el).setClass("mimic-group-person").addButton((b) => b.setButtonText("이 그룹에 추가").onClick(async () => {
+				list.push({ name: "", image: "", color: "" });
+				await store.save(g);
+				redraw();
 			}));
 		}
-
+		const add = new Setting(el);
+		if (!store.groups.length) {
+			add.addButton((b) => b.setButtonText("추가").setCta().onClick(async () => {
+				const g = await store.ensureGroup(DEFAULT_GROUP);
+				(g.people[skin] ??= []).push({ name: "", image: "", color: "" });
+				await store.save(g);
+				redraw();
+			}));
+		}
+		add.addButton((b) => b.setButtonText("그룹 추가").onClick(() => {
+			new NameModal(this.app, "그룹 추가", "", async (name) => {
+				const g = await store.addGroup(name);
+				this.closedGroups.delete(g.path);
+				redraw();
+			}, { desc: "작품이나 모임별로 사람을 나눠 둡니다. 예: 학교, 회사", button: "만들기" }).open();
+		}));
 	}
 
 	/** 사진 칸: 직접 쓰기 + 가져오기 버튼 + 끌어다 놓기 (기기 파일은 이름을 물어서 사진 폴더에 저장) */
@@ -1302,6 +1472,28 @@ class NameModal extends Modal {
 			if (this.opts.toggleDesc) row.setDesc(this.opts.toggleDesc);
 		}
 		new Setting(this.contentEl).addButton((b) => b.setButtonText(this.opts.button ?? "저장").setCta().onClick(go));
+	}
+
+	onClose() {
+		this.contentEl.empty();
+	}
+}
+
+/** 지우기 전에 한 번 묻는 창 */
+class ConfirmModal extends Modal {
+	constructor(app: App, private title: string, private message: string, private button: string, private done: () => void | Promise<void>) {
+		super(app);
+	}
+
+	onOpen() {
+		this.titleEl.setText(this.title);
+		this.contentEl.createEl("p", { text: this.message });
+		new Setting(this.contentEl)
+			.addButton((b) => b.setButtonText("취소").onClick(() => this.close()))
+			.addButton((b) => b.setButtonText(this.button).setWarning().onClick(async () => {
+				this.close();
+				await this.done();
+			}));
 	}
 
 	onClose() {
@@ -1594,7 +1786,7 @@ class ImportModal extends Modal {
 		};
 		for (const { id, label } of BUNDLE_PARTS) if (has.includes(id)) checkRow(list, label, true, (v) => (v ? parts.add(id) : parts.delete(id)), desc[id]);
 		if (has.includes("looks") && has.includes("people")) {
-			contentEl.createEl("p", { cls: "setting-item-description", text: "겉모양과 사람을 함께 가져오면 사람은 테마에 붙어서, 그 테마를 고를 때 사람 목록에 더해집니다. 사람만 가져오면 바로 사람 목록에 들어갑니다." });
+			contentEl.createEl("p", { cls: "setting-item-description", text: "겉모양과 사람을 함께 가져오면 사람은 테마에 붙어서, 그 테마를 고를 때 사람 목록에 더해집니다. 사람만 가져오면 바로 이 파일 이름의 그룹으로 들어갑니다." });
 		}
 		new Setting(contentEl)
 			.addButton((x) => x.setButtonText("뒤로").onClick(() => this.chooseFile()))
