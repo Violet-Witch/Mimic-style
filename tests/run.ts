@@ -698,6 +698,12 @@ body { --text-normal: red; }
 		check("못 담은 글꼴은 알려줌", r.missing.join() === "웹글꼴", r.missing);
 		const r2 = await pl.buildBundle("글꼴팩", ["kakao"], ["looks"]);
 		check("글꼴 파일 안 고르면 안 담음", !Object.keys(r2.bundle.fonts).length);
+		put(pl, "kakao", [{ name: "민지", image: "", color: "" }, { name: "도윤", image: "", color: "" }]);
+		put(pl, "eta", [{ name: "익명1", image: "", color: "" }]);
+		const all = await pl.buildBundle("사람", ["kakao", "eta"], ["people"]);
+		check("에타 사람도 내보냄", all.bundle.people.kakao?.length === 2 && all.bundle.people.eta?.[0]?.name === "익명1", all.bundle.people);
+		const some = await pl.buildBundle("사람", ["kakao", "eta"], ["people"], (q: any) => q.name === "도윤");
+		check("고른 사람만 내보냄", some.bundle.people.kakao?.map((q: any) => q.name).join() === "도윤" && !some.bundle.people.eta, some.bundle.people);
 
 		const app2 = fakeApp([]);
 		const other: any = new (Mimic as any)(app2);

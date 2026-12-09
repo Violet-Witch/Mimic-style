@@ -796,10 +796,10 @@ export default class Mimic extends Plugin {
 	}
 
 	/**
-	 * 고른 탭·고른 것으로 묶음 만들기. 기본 프로필 사진·사람 사진은 그림째,
+	 * 고른 탭·고른 것으로 묶음 만들기 (사람은 keepPerson이 있으면 고른 사람만). 기본 프로필 사진·사람 사진은 그림째,
 	 * 글꼴 파일을 고르면 겉모양이 쓰는 글꼴도 파일째 담음 (못 담은 글꼴 이름은 missing)
 	 */
-	async buildBundle(name: string, skins: Skin[], parts: BundlePart[]): Promise<{ bundle: Bundle; missing: string[] }> {
+	async buildBundle(name: string, skins: Skin[], parts: BundlePart[], keepPerson?: (p: Person) => boolean): Promise<{ bundle: Bundle; missing: string[] }> {
 		const b = emptyBundle(name);
 		const missing: string[] = [];
 		const want = new Set(parts);
@@ -810,9 +810,10 @@ export default class Mimic extends Plugin {
 				if (l.avatar && !l.avatar.startsWith("data:")) l.avatar = (await this.dataUrl(l.avatar)) ?? "";
 				b.looks[s] = l;
 			}
-			if (want.has("people") && s !== "eta" && s !== "dc") {
+			if (want.has("people") && hasPeople(s)) {
 				const list: Person[] = [];
 				for (const p of this.people.list(s)) {
+					if (keepPerson && !keepPerson(p)) continue;
 					const image = p.image.trim() && !p.image.startsWith("data:") ? (await this.dataUrl(p.image)) ?? "" : p.image;
 					list.push({ ...p, image });
 				}
@@ -1764,25 +1765,73 @@ class ExportModal extends Modal {
 		new Setting(contentEl).setName("이름").addText((t) => t.onChange((x) => (name = x)));
 		contentEl.createEl("p", { cls: "setting-item-description", text: "담을 탭" });
 		const tabs = contentEl.createDiv({ cls: "mimic-checks" });
-		for (const { id, label } of SKINS) checkRow(tabs, label, pick.has(id), (v) => (v ? pick.add(id) : pick.delete(id)));
+		for (const { id, label } of SKINS) checkRow(tabs, label, pick.has(id), (v) => {
+			if (v) pick.add(id);
+			else pick.delete(id);
+			drawPeople();
+		});
 		contentEl.createEl("p", { cls: "setting-item-description", text: "담을 것 (사진은 파일 안에 그림째 들어갑니다)" });
 		const what = contentEl.createDiv({ cls: "mimic-checks" });
 		const hint: Record<BundlePart, string> = {
 			looks: "",
 			fonts: "겉모양에 쓴 글꼴을 파일째 담습니다. 한글 글꼴은 수 MB라 파일이 커지고, 남에게 줄 땐 글꼴 라이선스를 확인해 주십시오.",
-			people: "카톡·트위터·메모장",
+			people: "카톡·에타·트위터·메모장",
 			templates: "",
 			clocks: "카톡·메모장",
 			memoScope: "메모장",
 		};
-		for (const { id, label } of BUNDLE_PARTS) checkRow(what, label, parts.has(id), (v) => (v ? parts.add(id) : parts.delete(id)), hint[id]);
+		// 사람 목록을 켜면 그 아래에 그룹·사람별로 고르는 칸
+		const store = this.plugin.people;
+		const chosen = new Set<Person>(SKINS.flatMap(({ id }) => (hasPeople(id) ? store.list(id) : [])));
+		let peopleBox: HTMLElement | null = null;
+		const drawPeople = () => {
+			if (!peopleBox) return;
+			peopleBox.empty();
+			peopleBox.style.display = parts.has("people") ? "" : "none";
+			if (!parts.has("people")) return;
+			let any = false;
+			for (const g of store.groups) {
+				// 이 그룹에서 고른 탭에 쓰이는 사람 (앞 그룹에 같은 이름이 있어 안 쓰이는 사람은 뺌)
+				const rows = SKINS.filter(({ id }) => pick.has(id) && hasPeople(id)).flatMap(({ id, label }) => {
+					const used = new Set(store.list(id));
+					return (g.people[id] ?? []).filter((p) => used.has(p)).map((p) => ({ p, label }));
+				});
+				if (!rows.length) continue;
+				any = true;
+				const on = rows.filter((r) => chosen.has(r.p)).length;
+				const box = peopleBox;
+				const head = checkRow(box, g.name, on === rows.length, (v) => {
+					for (const r of rows) v ? chosen.add(r.p) : chosen.delete(r.p);
+					drawPeople();
+				}, `${on}/${rows.length}명`);
+				head.indeterminate = on > 0 && on < rows.length;
+				const inner = box.createDiv({ cls: "mimic-checks mimic-export-group" });
+				for (const r of rows) {
+					checkRow(inner, r.p.name.trim() || "(이름 없음)", chosen.has(r.p), (v) => {
+						v ? chosen.add(r.p) : chosen.delete(r.p);
+						drawPeople();
+					}, r.label);
+				}
+			}
+			if (!any) peopleBox.createDiv({ cls: "mimic-check-desc", text: "고른 탭에 등록한 사람이 없습니다." });
+		};
+		for (const { id, label } of BUNDLE_PARTS) {
+			checkRow(what, label, parts.has(id), (v) => {
+				if (v) parts.add(id);
+				else parts.delete(id);
+				if (id === "people") drawPeople();
+			}, hint[id]);
+			if (id === "people") peopleBox = what.createDiv({ cls: "mimic-checks mimic-export-people" });
+		}
+		drawPeople();
 		const build = async () => {
 			if (!name.trim() || !pick.size || !parts.size) {
 				new Notice("이름, 담을 탭, 담을 것을 골라 주십시오.");
 				return null;
 			}
 			if (parts.has("fonts") && !parts.has("looks")) new Notice("글꼴 파일은 겉모양과 함께 담을 때만 들어갑니다.");
-			const r = await this.plugin.buildBundle(name.trim(), SKINS.map((x) => x.id).filter((x) => pick.has(x)), BUNDLE_PARTS.map((x) => x.id).filter((x) => parts.has(x)));
+			if (parts.has("people") && !chosen.size) new Notice("고른 사람이 없어서 사람 목록은 담지 않습니다.");
+			const r = await this.plugin.buildBundle(name.trim(), SKINS.map((x) => x.id).filter((x) => pick.has(x)), BUNDLE_PARTS.map((x) => x.id).filter((x) => parts.has(x)), (p) => chosen.has(p));
 			if (r.missing.length) new Notice(`담지 못한 글꼴: ${r.missing.join(", ")} (받는 쪽에 같은 글꼴이 있어야 보입니다)`, 8000);
 			return r.bundle;
 		};
@@ -1838,7 +1887,8 @@ class ImportModal extends Modal {
 		const paste = new Setting(contentEl)
 			.setName("붙여넣기로 가져오기")
 			.setDesc("메신저 등으로 받은 내용을 붙여 넣습니다.")
-			.setClass("mimic-template");
+			.setClass("mimic-template")
+			.setClass("mimic-paste");
 		paste.addTextArea((t) => t.setPlaceholder('{"type": "mimic-theme", ...}').onChange((v) => (pasted = v)));
 		paste.addButton((b) => b.setButtonText("읽기").onClick(() => {
 			if (pasted.trim()) this.open_(pasted, "붙여넣기");
