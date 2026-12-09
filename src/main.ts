@@ -1152,7 +1152,7 @@ class MimicSettingTab extends PluginSettingTab {
 		const themes = skins.length === 1 ? pl.themesFor(skins[0]) : pl.settings.themes.filter((t) => skins.some((x) => t.skins[x]));
 		const row = new Setting(el).setName("테마").addDropdown((d) => {
 			for (const p of PRESETS) d.addOption(p.id, p.label);
-			for (const t of themes) d.addOption(t.id, themeLabel(t));
+			for (const t of themes) d.addOption(t.id, themeLabel(t, themes));
 			d.addOption("custom", "사용자 설정");
 			if (!same) d.addOption("@mixed", "탭마다 다름");
 			d.setValue(same ? values[0] : "@mixed").onChange(async (v) => {

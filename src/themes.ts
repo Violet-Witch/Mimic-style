@@ -119,8 +119,11 @@ export interface Theme {
 }
 
 /** 드롭다운에 보일 이름 */
-export function themeLabel(t: Theme): string {
-	return t.file ? `${t.name} (${t.file})` : t.name;
+/** 고르기 칸에 보일 이름. 이름만 쓰고, 같은 목록에 같은 이름이 또 있을 때만 파일 이름을 붙여 구별 */
+export function themeLabel(t: Theme, list: Theme[] = []): string {
+	const twin = list.some((x) => x !== t && x.name === t.name);
+	if (!twin) return t.name;
+	return t.file ? `${t.name} (${t.file.replace(/\.json$/i, "")})` : `${t.name} (내 테마)`;
 }
 
 // ── 테마(묶음) 파일 ─────────────────────────────────────

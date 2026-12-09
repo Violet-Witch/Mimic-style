@@ -290,7 +290,8 @@ function put(pl: any, skin: string, list: any[]) {
 		const file = JSON.stringify({ type: "mimic-theme", version: 1, name: "새벽", skins: { kakao: { mode: "dark" }, memo: { bubble: "outline" }, dc: { bg: "#000000" } } });
 		const imp = pl.importThemeText(file, "새벽팩.json");
 		check("가져오면 든 탭마다 목록에", pl.themesFor("kakao").some((x: any) => x.id === imp.id) && pl.themesFor("memo").some((x: any) => x.id === imp.id) && pl.themesFor("dc").some((x: any) => x.id === imp.id) && !pl.themesFor("eta").some((x: any) => x.id === imp.id));
-		check("목록은 내 테마 먼저", pl.themesFor("kakao")[0].id === t.id && themeLabel(pl.themesFor("kakao")[1]) === "새벽 (새벽팩.json)");
+		check("목록은 내 테마 먼저", pl.themesFor("kakao")[0].id === t.id && themeLabel(pl.themesFor("kakao")[1]) === "새벽");
+		check("같은 이름이 또 있을 때만 파일 이름으로 구별", themeLabel({ id: "a", name: "새벽", file: "새벽팩.json", skins: {} } as any, [{ id: "b", name: "새벽", file: "", skins: {} } as any]) === "새벽 (새벽팩)" && themeLabel({ id: "b", name: "새벽", file: "", skins: {} } as any, [{ id: "a", name: "새벽", file: "x.json", skins: {} } as any]) === "새벽 (내 테마)");
 		check("가져오기만 해서는 안 바뀜", s.skins.dc.look.bg === "");
 		pl.applyTheme("dc", imp.id);
 		check("고르면 바뀜", s.skins.dc.look.bg === "#000000" && s.skins.dc.theme === imp.id);
