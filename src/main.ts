@@ -1006,14 +1006,17 @@ export function pickFile(accept: string): Promise<File | null> {
 	return pickFiles(accept, false).then((list) => list[0] ?? null);
 }
 
-/** 여러 개를 한 번에 고를 수 있는 파일 고르기 창 */
+/**
+ * 여러 개를 한 번에 고를 수 있는 파일 고르기 창.
+ * 폰에서는 하나만: 안드로이드 파일 창이 여러 개 고르기 모드에서 로딩만 돌고 안 열리는 일이 있음
+ */
 export function pickFiles(accept: string, multiple = true): Promise<File[]> {
 	return new Promise((resolve) => {
 		if (typeof document === "undefined" || !document.createElement) return resolve([]);
 		const input = document.createElement("input");
 		input.type = "file";
 		input.accept = accept;
-		input.multiple = multiple;
+		input.multiple = multiple && !Platform.isMobile;
 		input.onchange = () => resolve(Array.from(input.files ?? []));
 		input.click();
 	});
@@ -2053,7 +2056,9 @@ class ImportModal extends Modal {
 		contentEl.empty();
 		new Setting(contentEl)
 			.setName("기기에서 고르기")
-			.setDesc("폰·컴퓨터에 받아 둔 .json 파일을 바로 고릅니다. 볼트에 넣지 않아도 되고, 여러 개를 한 번에 골라도 됩니다.")
+			.setDesc(Platform.isMobile
+				? "폰에 받아 둔 .json 파일을 바로 고릅니다. 볼트에 넣지 않아도 됩니다. 여러 개를 한 번에 가져오려면 파일을 볼트에 넣고 아래 목록에서 체크합니다."
+				: "컴퓨터에 받아 둔 .json 파일을 바로 고릅니다. 볼트에 넣지 않아도 되고, 여러 개를 한 번에 골라도 됩니다.")
 			.addButton((b) => b.setButtonText("파일 고르기").setCta().onClick(async () => {
 				const list = await pickFiles(".json,application/json");
 				if (list.length === 1) this.open_(await list[0].text(), list[0].name);
