@@ -179,6 +179,12 @@ export function guideText(): string {
 			"[data-handle=\"minji\"] .mimic-tw-name { color: #1d9bf0; }",
 		].join("\n")),
 		"",
+		"다크일 때만 바꾸려면 `&`(짤 바깥 상자)를 써서 아래처럼 두 줄을 쉼표로 같이 씁니다. 앞쪽은 테마가 `시스템`이고 옵시디언이 다크일 때, 뒤쪽은 테마를 `다크`로 고정했을 때입니다. `.is-dark .mimic-kakao-bubble`처럼 `&` 없이 쓰면 먹지 않습니다.",
+		"",
+		fence("css", [
+			".theme-dark &:not(.is-light) .mimic-kakao-bubble, &.is-dark .mimic-kakao-bubble { background: #3a3050; }",
+		].join(String.fromCharCode(10))),
+		"",
 		"## 테마 나누기",
 		"",
 		"- 테마 칸 옆 저장 버튼으로 지금 모양을 테마로 저장합니다. 사람 목록도 함께 담을 수 있고, 그 테마를 고르면 담아 둔 사람들이 테마 이름의 그룹으로 더해집니다.",

@@ -57,7 +57,9 @@ export const THEME_TEMPLATE = String.raw`// ────────────
 
       // 추가 CSS: 이 탭 짤 안에만 적용됩니다. 한 줄로 쓰거나 \n 으로 줄을 나눕니다.
       // 사람마다: [data-name=\"민지\"] .mimic-kakao-bubble { ... }
-      // 다크일 때만: .is-dark .mimic-kakao-bubble { ... }  (옵시디언 다크를 따를 때는 .theme-dark)
+      // 다크일 때만 (& 는 짤 바깥 상자를 뜻함. 두 줄을 쉼표로 같이 써야 시스템·다크 둘 다 먹음):
+      //   .theme-dark &:not(.is-light) .mimic-kakao-bubble, &.is-dark .mimic-kakao-bubble { ... }
+      //   라이트일 때만: body:not(.theme-dark) &:not(.is-dark) .mimic-kakao-bubble, &.is-light .mimic-kakao-bubble { ... }
       // 쓸 수 있는 변수: --mimic-bg --mimic-text --mimic-avatar-bg --mimic-avatar-fg
       // 주요 클래스: .mimic-kakao .mimic-kakao-row(.is-mine/.is-other) .mimic-kakao-bubble
       //            .mimic-kakao-name .mimic-kakao-time .mimic-kakao-date .mimic-kakao-notice .mimic-kakao-avatar
