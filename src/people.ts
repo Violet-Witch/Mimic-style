@@ -1,7 +1,7 @@
 // 사람 그룹: 볼트의 사람 폴더에 그룹마다 .json 파일 하나.
 // 노트처럼 볼트 파일이라 기기끼리 동기화됨. 사람을 읽고 쓰는 길은 여기 하나로 모음
 import type { Skin } from "./parse";
-import { Person, cleanPeople } from "./themes";
+import { Person, cleanPeople, personId } from "./themes";
 
 export const PEOPLE_FOLDER = "mimic-people";
 export const PEOPLE_MARK = "mimic-people";
@@ -37,7 +37,7 @@ export function readGroupText(text: string, path: string): PeopleGroup | null {
 	if (!o || o.type !== PEOPLE_MARK) return null;
 	const people: PeopleGroup["people"] = {};
 	for (const s of PEOPLE_SKINS) {
-		const list = cleanPeople(o.people?.[s]);
+		const list = cleanPeople(o.people?.[s], s);
 		if (list.length) people[s] = list;
 	}
 	return { name: path.replace(/^.*\//, "").replace(/\.json$/i, ""), path, people };
@@ -95,7 +95,7 @@ export class PeopleStore {
 		const out: Person[] = [];
 		for (const g of this.groups) {
 			for (const p of g.people[skin] ?? []) {
-				const k = personKey(p.name);
+				const k = personId(p);
 				if (!k || seen.has(k)) continue;
 				seen.add(k);
 				out.push(p);
@@ -104,18 +104,21 @@ export class PeopleStore {
 		return out;
 	}
 
+	/** 이름이나 아이디로 찾기 (트위터는 아이디가 먼저) */
 	find(skin: Skin, name: string): Person | undefined {
 		const want = personKey(name);
-		return want ? this.list(skin).find((p) => personKey(p.name) === want) : undefined;
+		if (!want) return undefined;
+		const list = this.list(skin);
+		return list.find((p) => personKey(p.handle ?? "") === want) ?? list.find((p) => personKey(p.name) === want);
 	}
 
 	/** 앞 그룹에 같은 이름이 있어서 이 사람은 안 쓰이는지 */
 	shadowed(skin: Skin, g: PeopleGroup, p: Person): PeopleGroup | null {
-		const k = personKey(p.name);
+		const k = personId(p);
 		if (!k) return null;
 		for (const x of this.groups) {
 			if (x === g) return null;
-			if (x.people[skin]?.some((q) => personKey(q.name) === k)) return x;
+			if (x.people[skin]?.some((q) => personId(q) === k)) return x;
 		}
 		return null;
 	}
@@ -183,12 +186,12 @@ export class PeopleStore {
 	async merge(skin: Skin, add: Person[], into: string) {
 		const touched = new Set<PeopleGroup>();
 		for (const p of add) {
-			const k = personKey(p.name);
+			const k = personId(p);
 			if (!k) continue;
 			let done = false;
 			for (const g of this.groups) {
 				const list = g.people[skin];
-				const i = list?.findIndex((q) => personKey(q.name) === k) ?? -1;
+				const i = list?.findIndex((q) => personId(q) === k) ?? -1;
 				if (i >= 0) {
 					list![i] = { ...p };
 					touched.add(g);

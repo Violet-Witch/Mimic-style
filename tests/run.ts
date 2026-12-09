@@ -161,7 +161,7 @@ function put(pl: any, skin: string, list: any[]) {
 		const kk = s.skins.kakao;
 		check("밝기는 탭마다 같은 값으로", SKINS.every(({ id }) => s.skins[id].look.mode === "dark"));
 		check("카톡 모양·색·배경", kk.look.bubble === "outline" && kk.look.mine === "#5b3fd1" && kk.look.bg === "#123456" && kk.look.transparent === true, kk.look);
-		check("틀·시간 형식·사람", kk.template === "나: 옛 틀" && kk.clock === "24" && pl.people.list("kakao")[0].name === "민지" && pl.people.list("kakao")[0].color === "" && pl.people.list("twitter")[0].name === "@yupi");
+		check("틀·시간 형식·사람", kk.template === "나: 옛 틀" && kk.clock === "24" && pl.people.list("kakao")[0].name === "민지" && pl.people.list("kakao")[0].color === "" && pl.people.list("twitter")[0].handle === "yupi" && pl.people.list("twitter")[0].name === "");
 		check("옛 설정 속 사람은 사람 폴더 '기본' 그룹 파일로 옮기고 설정에서 비움", !Object.keys(s.legacyPeople).length && JSON.parse(pl.app.files.find((f: any) => f.path === "mimic-people/기본.json").data).people.kakao[0].name === "민지" && pl.data.legacyPeople && !Object.keys(pl.data.legacyPeople).length);
 		check("에타 익명 사진 → 기본 프로필 사진", s.skins.eta.look.avatar === "사진/익명.png");
 		check("직접 고른 색이 있으면 사용자 설정, 없으면 그 밝기", kk.theme === "custom" && s.skins.memo.theme === "dark" && s.skins.eta.theme === "dark");
@@ -202,6 +202,14 @@ function put(pl: any, skin: string, list: any[]) {
 		check("에타: 익명 번호로 사진, 글쓴이는 '글쓴이'로", pl.avatarUrl("eta", "익명1", "") === "app://vault/사진/민지.png" && pl.avatarUrl("eta", "익명(글쓴이)", "") === "app://vault/사진/yupi.jpg" && pl.avatarUrl("eta", "익명2", "") === "data:image/png;base64,AAAA");
 		put(pl, "eta", []);
 		check("탭마다 따로", pl.avatarUrl("twitter", "민지", "") === null);
+		put(pl, "twitter", [{ name: "유피", handle: "yupi", image: "[[yupi.jpg]]", color: "" }]);
+		check("트위터: 이름으로도 아이디로도 사진", pl.avatarUrl("twitter", "유피", "") === "app://vault/사진/yupi.jpg" && pl.avatarUrl("twitter", "@yupi", "") === "app://vault/사진/yupi.jpg");
+		const og = require("../src/people").readGroupText(JSON.stringify({ type: "mimic-people", people: { twitter: [{ name: "@old", image: "" }, { name: "새", handle: "@new", image: "" }], kakao: [{ name: "@카톡", image: "" }] } }), "mimic-people/옛.json");
+		check("옛 그룹 파일: 트위터 '@아이디' 이름은 아이디 칸으로, 다른 탭은 그대로", og.people.twitter[0].handle === "old" && og.people.twitter[0].name === "" && og.people.twitter[1].handle === "new" && og.people.kakao[0].name === "@카톡" && og.people.kakao[0].handle === undefined, og.people);
+		check("트위터: 아이디만 쓰면 이름 채움", JSON.stringify(pl.fillWho({ name: "yupi", handle: "yupi" })) === JSON.stringify({ name: "유피", handle: "yupi" }));
+		check("트위터: 이름만 쓰면 아이디 채움", JSON.stringify(pl.fillWho({ name: "유피", handle: "" })) === JSON.stringify({ name: "유피", handle: "yupi" }));
+		check("트위터: 둘 다 쓰면 그대로, 모르는 사람도 그대로", JSON.stringify(pl.fillWho({ name: "딴이름", handle: "yupi" })) === JSON.stringify({ name: "딴이름", handle: "yupi" }) && JSON.stringify(pl.fillWho({ name: "남", handle: "" })) === JSON.stringify({ name: "남", handle: "" }));
+		put(pl, "twitter", [{ name: "@yupi", image: "[[yupi.jpg]]", color: "" }]);
 		check("글꼴 폴더의 글꼴 파일만", pl.fontFiles().map((f: any) => f.path).join() === "fonts/나눔.ttf");
 
 		const run = (id: string, text = "") => { const e = fakeEditor(text); pl.commands.find((c: any) => c.id === "insert-" + id).editorCallback(e); return e.text; };

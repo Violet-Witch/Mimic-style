@@ -1,7 +1,7 @@
 import {
 	App, Editor, MarkdownPostProcessorContext, MarkdownView, Modal, Notice, Platform, Plugin, PluginSettingTab, Setting, TAbstractFile, TFile, TFolder, TextComponent, addIcon, normalizePath,
 } from "obsidian";
-import { BLOCK_SKINS, Clock, MemoItem, SKINS, Skin, TEMPLATES, blockName, findBlockLine, parseMemo, templateInsert } from "./parse";
+import { BLOCK_SKINS, Clock, MemoItem, SKINS, Skin, TEMPLATES, Who, blockName, findBlockLine, parseMemo, templateInsert } from "./parse";
 import { GUIDE_NAME, guideText } from "./guide";
 import { THEME_TEMPLATE, THEME_TEMPLATE_NAME } from "./theme-template";
 import { DEFAULT_GROUP, PEOPLE_FOLDER, PeopleStore, isPeoplePath } from "./people";
@@ -78,7 +78,7 @@ export function loadSettings(saved: any): Settings {
 	if (typeof saved.hideFontFolder === "boolean") s.hideFontFolder = saved.hideFontFolder;
 	if (typeof saved.hidePeopleFolder === "boolean") s.hidePeopleFolder = saved.hidePeopleFolder;
 	const keepOld = (id: Skin, list: Person[]) => { if (list.length) s.legacyPeople[id] = list; };
-	for (const { id } of SKINS) keepOld(id, people(saved.legacyPeople?.[id]));
+	for (const { id } of SKINS) keepOld(id, people(saved.legacyPeople?.[id], id));
 	if (Array.isArray(saved.themes)) {
 		for (const t of saved.themes) {
 			if (!t || typeof t.id !== "string" || typeof t.name !== "string") continue;
@@ -86,7 +86,7 @@ export function loadSettings(saved: any): Settings {
 			const ppl: NonNullable<Theme["people"]> = {};
 			for (const { id } of SKINS) {
 				if (t.skins?.[id]) skins[id] = cleanLook(id, t.skins[id]);
-				const list = people(t.people?.[id]);
+				const list = people(t.people?.[id], id);
 				if (list.length) ppl[id] = list;
 			}
 			const theme: Theme = { id: t.id, name: t.name, file: typeof t.file === "string" ? t.file : "", skins };
@@ -122,7 +122,7 @@ export function loadSettings(saved: any): Settings {
 			if (saved.clock === "24") k.clock = "24";
 		}
 		if (id === "eta" && typeof old.image === "string") l.avatar = old.image;
-		if (id === "kakao" || id === "twitter") keepOld(id, people(old.profiles ?? saved.profiles));
+		if (id === "kakao" || id === "twitter") keepOld(id, people(old.profiles ?? saved.profiles, id));
 		k.theme = presetOf(l);
 	}
 	return s;
@@ -189,7 +189,7 @@ export default class Mimic extends Plugin {
 
 		for (const { id, label } of BLOCK_SKINS) {
 			this.registerMarkdownCodeBlockProcessor(blockName(id), (source, el, ctx) => {
-				const block = renderBlock(id, source, { avatar: (key) => this.avatarUrl(id, key, ctx.sourcePath) }, this.look(id));
+				const block = renderBlock(id, source, { avatar: (key) => this.avatarUrl(id, key, ctx.sourcePath), who: (w) => this.fillWho(w) }, this.look(id));
 				// 쓰기 화면에서 글자를 누르면 그 블록 안으로 커서를 옮김 (바로 고칠 수 있게)
 				block.querySelector(".mimic-raw")?.addEventListener("click", (e) => {
 					e.preventDefault();
@@ -415,6 +415,20 @@ export default class Mimic extends Plugin {
 		const line = Math.min(start + 1, editor.lineCount() - 1);
 		editor.setCursor({ line, ch: 0 });
 		editor.focus();
+	}
+
+	/**
+	 * 트위터: 짤에 아이디만 썼으면 등록한 이름을, 이름만 썼으면 등록한 아이디를 채움.
+	 * "[@yupi]"처럼 아이디만 쓰면 이름 자리에도 아이디가 들어와 있으므로 그때도 이름을 바꿈
+	 */
+	fillWho(w: Who): Who {
+		const p = (w.handle && this.people.find("twitter", w.handle)) || (w.name && this.people.find("twitter", w.name));
+		if (!p) return w;
+		const nameIsHandle = !!w.handle && w.name === w.handle;
+		return {
+			name: (!w.name || nameIsHandle) && p.name.trim() ? p.name.trim() : w.name,
+			handle: w.handle || p.handle || "",
+		};
 	}
 
 	/** 사진 주소: 그 탭에 등록한 사람(트위터는 @ 있든 없든, 에타는 익명·익명1·글쓴이) → 없으면 그 탭의 기본 프로필 사진 → 없으면 null(사람 모양) */
@@ -1318,7 +1332,7 @@ class MimicSettingTab extends PluginSettingTab {
 		const store = pl.people;
 		new Setting(el)
 			.setName(skin === "memo" ? "사람" : "프로필 사진")
-			.setDesc(skin === "twitter" ? "아이디와 사진을 짝지어 둡니다."
+			.setDesc(skin === "twitter" ? "이름·아이디와 사진을 짝지어 둡니다. 짤에 한쪽만 써도 나머지가 채워집니다."
 				: skin === "eta" ? "익명, 익명1처럼 짤에 보이는 이름과 사진을 짝지어 둡니다. 글쓴이는 '글쓴이'로 적습니다."
 				: skin === "memo" ? "이름마다 말풍선 색과 사진을 정합니다."
 				: "이름과 사진을 짝지어 둡니다.")
@@ -1361,7 +1375,7 @@ class MimicSettingTab extends PluginSettingTab {
 				const row = new Setting(el).setClass("mimic-group-person");
 				const status = () => {
 					const by = store.shadowed(skin, g, p);
-					if (by) return `${by.name} 그룹의 같은 이름이 먼저 쓰입니다`;
+					if (by) return `${by.name} 그룹의 ${skin === "twitter" ? "같은 사람" : "같은 이름"}이 먼저 쓰입니다`;
 					return !p.image.trim() || p.image.startsWith("data:") ? "" : pl.imageFile(p.image) ? "" : "사진 파일을 찾을 수 없음";
 				};
 				const save = async () => {
@@ -1370,11 +1384,14 @@ class MimicSettingTab extends PluginSettingTab {
 					pl.rerender();
 				};
 				row.setDesc(status());
-				row.addText((t) => t.setPlaceholder(skin === "twitter" ? "@아이디" : skin === "eta" ? "익명1" : "이름").setValue(p.name).onChange(async (v) => { p.name = v; await save(); }));
+				row.addText((t) => t.setPlaceholder(skin === "eta" ? "익명1" : "이름").setValue(p.name).onChange(async (v) => { p.name = v; await save(); }));
+				if (skin === "twitter") {
+					row.addText((t) => t.setPlaceholder("@아이디").setValue(p.handle ? "@" + p.handle : "").onChange(async (v) => { p.handle = v.trim().replace(/^@/, ""); await save(); }));
+				}
 				if (skin === "memo") {
 					row.addColorPicker((c) => c.setValue(p.color || defaultColor("memo", "other", k.look.mode)).onChange(async (v) => { p.color = v; await save(); }));
 				}
-				const field = this.imageInput(row, p.image.startsWith("data:") ? "" : p.image, pl.imageDir() ? "민지" : "사진/민지.png", () => p.name.trim().replace(/^@/, ""), async (v) => { p.image = v; await save(); });
+				const field = this.imageInput(row, p.image.startsWith("data:") ? "" : p.image, pl.imageDir() ? "민지" : "사진/민지.png", () => (p.handle || p.name).trim().replace(/^@/, ""), async (v) => { p.image = v; await save(); });
 				row.addExtraButton((b) => {
 					// 사진 칸과 삭제 버튼은 한 줄에 붙여 둠 (폭이 모자라면 같이 다음 줄로)
 					const line: HTMLElement | undefined = field && (row as any).controlEl?.createDiv?.({ cls: "mimic-photo-line" });
@@ -1828,7 +1845,7 @@ class ExportModal extends Modal {
 				head.indeterminate = on > 0 && on < rows.length;
 				const inner = box.createDiv({ cls: "mimic-checks mimic-export-group" });
 				for (const r of rows) {
-					checkRow(inner, r.p.name.trim() || "(이름 없음)", chosen.has(r.p), (v) => {
+					checkRow(inner, [r.p.name.trim(), r.p.handle ? "@" + r.p.handle : ""].filter(Boolean).join(" ") || "(이름 없음)", chosen.has(r.p), (v) => {
 						v ? chosen.add(r.p) : chosen.delete(r.p);
 						drawPeople();
 					}, r.label);

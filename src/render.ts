@@ -7,6 +7,8 @@ import {
 export interface RenderContext {
 	/** 이름(또는 아이디)에 등록된 사진 주소. 없으면 null → 기본 사람 모양 */
 	avatar: (key: string) => string | null;
+	/** 트위터: 등록한 사람으로 빈 이름·아이디 채우기 (없으면 그대로) */
+	who?: (w: Who) => Who;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement | null, tag: K, cls = "", text?: string): HTMLElementTagNameMap[K] {
@@ -219,18 +221,22 @@ function whoLine(parent: HTMLElement, who: Who) {
 }
 
 function tweet(parent: HTMLElement, tw: Tweet, main: boolean, ctx: RenderContext) {
+	const fill = (w: Who) => (ctx.who ? ctx.who(w) : w);
+	const who = fill(tw.who);
 	const box = el(parent, "div", `mimic-tw-tweet${main ? " is-main" : " is-reply"}`);
-	named(box, tw.who.name, tw.who.handle);
-	avatar(box, "mimic-tw-avatar", whoAvatar(tw.who, ctx));
+	named(box, who.name, who.handle);
+	avatar(box, "mimic-tw-avatar", whoAvatar(who, ctx));
 	const col = el(box, "div", "mimic-tw-col");
-	whoLine(col, tw.who);
+	whoLine(col, who);
 	if (tw.body.length) textBlock(col, "mimic-tw-body", tw.body);
 	if (tw.quote) {
 		const q = el(col, "div", "mimic-tw-quote");
 		if (tw.quote.who) {
+			const qw = fill(tw.quote.who);
+			named(q, qw.name, qw.handle);
 			const qh = el(q, "div", "mimic-tw-quote-head");
-			avatar(qh, "mimic-tw-avatar is-tiny", whoAvatar(tw.quote.who, ctx));
-			whoLine(qh, tw.quote.who);
+			avatar(qh, "mimic-tw-avatar is-tiny", whoAvatar(qw, ctx));
+			whoLine(qh, qw);
 		}
 		if (tw.quote.body.length) textBlock(q, "mimic-tw-quote-body", tw.quote.body);
 	}

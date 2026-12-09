@@ -64,22 +64,42 @@ export function sameLook(a: LookValues, b: LookValues): boolean {
 	return (Object.keys(a) as (keyof LookValues)[]).every((k) => a[k] === b[k]);
 }
 
-/** 사람 하나: 이름과 사진, 메모장 말풍선 색 */
+/** 사람 하나: 이름과 사진, 메모장 말풍선 색, 트위터 아이디 */
 export interface Person {
-	name: string; // 카톡·메모장 이름, 트위터 아이디(@ 있든 없든) 또는 이름
+	name: string; // 카톡·메모장·에타 이름, 트위터 표시 이름
+	handle?: string; // 트위터 아이디 (@ 빼고). 다른 탭은 없음
 	image: string; // 볼트 안 이미지 경로·[[링크]]·사진 폴더 안 파일 이름, 또는 data: 주소(파일에 담겨 온 그림)
 	color: string; // 메모장 말풍선 색 (비면 상대 기본색)
 }
 
-export function cleanPeople(raw: any): Person[] {
-	return Array.isArray(raw)
-		? raw.filter((p) => p && typeof p === "object").map((p) => ({ name: String(p.name ?? ""), image: String(p.image ?? ""), color: String(p.color ?? "") }))
-		: [];
+const noAt = (s: string) => s.trim().replace(/^@/, "");
+
+/** 같은 사람인지 볼 때 쓰는 값: 아이디가 있으면 아이디, 없으면 이름 (@는 있든 없든 같음) */
+export const personId = (p: Person) => noAt(p.handle ?? "") || noAt(p.name);
+
+/**
+ * 밖에서 온 사람 목록 거르기. 트위터는 아이디 칸이 따로 있고,
+ * 예전처럼 이름 칸에 "@아이디"만 적혀 있으면 아이디 칸으로 옮김
+ */
+export function cleanPeople(raw: any, skin?: Skin): Person[] {
+	if (!Array.isArray(raw)) return [];
+	return raw.filter((p) => p && typeof p === "object").map((p) => {
+		const out: Person = { name: String(p.name ?? ""), image: String(p.image ?? ""), color: String(p.color ?? "") };
+		if (skin === "twitter") {
+			let handle = noAt(String(p.handle ?? ""));
+			if (!handle && out.name.trim().startsWith("@")) {
+				handle = noAt(out.name);
+				out.name = "";
+			}
+			out.handle = handle;
+		}
+		return out;
+	});
 }
 
-/** 이름이 같은 사람은 바꾸고, 없던 사람은 뒤에 붙임 (트위터 @는 있든 없든 같은 사람) */
+/** 같은 사람(아이디, 없으면 이름)은 바꾸고, 없던 사람은 뒤에 붙임 (트위터 @는 있든 없든 같은 사람) */
 export function mergePeople(list: Person[], add: Person[]): Person[] {
-	const key = (p: Person) => p.name.trim().replace(/^@/, "");
+	const key = personId;
 	const out = list.map((p) => ({ ...p }));
 	for (const p of add) {
 		if (!key(p)) continue;
@@ -222,7 +242,7 @@ export function readBundle(text: string, fileName: string, skins: Skin[]): Bundl
 	const obj = (x: any) => (x && typeof x === "object" ? x : {});
 	for (const s of skins) {
 		if (obj(o.skins)[s]) b.looks[s] = cleanLook(s, o.skins[s]);
-		const ppl = cleanPeople(obj(o.people)[s]).filter((p) => p.name.trim());
+		const ppl = cleanPeople(obj(o.people)[s], s).filter((p) => personId(p));
 		if (ppl.length) b.people[s] = ppl;
 		if (typeof obj(o.templates)[s] === "string") b.templates[s] = o.templates[s];
 		const c = obj(o.clocks)[s];

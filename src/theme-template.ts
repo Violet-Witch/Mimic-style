@@ -104,7 +104,7 @@ export const THEME_TEMPLATE = String.raw`// ────────────
       "avatar": "",
       // 주요 클래스: .mimic-tw-tweet(.is-main/.is-reply) .mimic-tw-name .mimic-tw-handle .mimic-tw-body
       //            .mimic-tw-quote .mimic-tw-quote-body .mimic-tw-counts .mimic-tw-avatar
-      // 사람마다: [data-handle=\"아이디\"] 또는 [data-name=\"이름\"]  (인용 상자 안 사람은 안 됨)
+      // 사람마다: [data-handle=\"아이디\"] 또는 [data-name=\"이름\"]  (인용 상자 .mimic-tw-quote 에도 붙음)
       "css": ""
     },
 
@@ -138,14 +138,15 @@ export const THEME_TEMPLATE = String.raw`// ────────────
   // 지울 때는 위 "skins": { ... } 끝의 } 뒤에 쉼표(,)를 붙여야 합니다.
 
   // 사람 목록: 탭마다 [ { 이름, 사진, 색 } ... ]
-  //   name: 카톡·메모장은 이름, 에타는 "익명1" "글쓴이" 같은 짤 속 이름, 트위터는 아이디(@ 있든 없든)
+  //   name: 카톡·메모장은 이름, 에타는 "익명1" "글쓴이" 같은 짤 속 이름, 트위터는 표시 이름
+  //   handle: 트위터 아이디(@ 빼고). 다른 탭은 안 씀
   //   image: 볼트 안 경로나 "data:image/...;base64,..." 그림 주소
   //   color: 메모장 말풍선 색(다른 탭은 "")
   // 겉모양과 함께 가져오면 이 테마를 고를 때 사람들이 테마 이름의 그룹으로 더해집니다.
   // "people": {
   //   "kakao": [ { "name": "민지", "image": "사진/민지.png", "color": "" } ],
   //   "eta": [ { "name": "글쓴이", "image": "", "color": "" } ],
-  //   "twitter": [ { "name": "@minji", "image": "", "color": "" } ],
+  //   "twitter": [ { "name": "민지", "handle": "minji", "image": "", "color": "" } ],
   //   "memo": [ { "name": "민지", "image": "", "color": "#ffd6e0" } ]
   // },
 
