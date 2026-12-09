@@ -4,7 +4,7 @@ import {
 import * as obsidian from "obsidian";
 import { BLOCK_SKINS, Clock, MemoItem, SKINS, Skin, TEMPLATES, Who, blockName, findBlockLine, parseMemo, templateInsert } from "./parse";
 import { GUIDE_NAME, guideText } from "./guide";
-import { THEME_TEMPLATE, THEME_TEMPLATE_NAME } from "./theme-template";
+import { TemplateMode, themeTemplate, themeTemplateName } from "./theme-template";
 import { DEFAULT_GROUP, PEOPLE_FOLDER, PeopleStore, isPeoplePath } from "./people";
 import { Look, renderBlock, renderMemoSection } from "./render";
 import {
@@ -239,15 +239,24 @@ export default class Mimic extends Plugin {
 		});
 	}
 
-	/** 칸마다 주석을 단 테마 파일 틀을 테마 폴더에 만듦 (같은 이름이 있으면 번호) */
-	async makeThemeTemplate(): Promise<string> {
+	/**
+	 * 칸마다 주석을 단 테마 파일 틀을 라이트·다크 두 파일로 테마 폴더에 만듦.
+	 * 둘 중 하나라도 이름이 겹치면 두 파일에 같은 번호를 붙임 (짝이 맞게)
+	 */
+	async makeThemeTemplate(): Promise<string[]> {
 		await this.ensureFolder(THEME_FOLDER);
-		let path = normalizePath(`${THEME_FOLDER}/${THEME_TEMPLATE_NAME}.json`);
-		for (let n = 2; this.app.vault.getAbstractFileByPath(path); n++) path = normalizePath(`${THEME_FOLDER}/${THEME_TEMPLATE_NAME} ${n}.json`);
-		await this.app.vault.create(path, THEME_TEMPLATE);
-		new Notice(`테마 파일 틀을 만들었습니다: ${path}
-다른 편집기로 고친 뒤 가져오기로 고르면 됩니다.`, 10000);
-		return path;
+		const modes: TemplateMode[] = ["light", "dark"];
+		const at = (mode: TemplateMode, n: number) => normalizePath(`${THEME_FOLDER}/${themeTemplateName(mode)}${n > 1 ? ` ${n}` : ""}.json`);
+		let n = 1;
+		while (modes.some((m) => this.app.vault.getAbstractFileByPath(at(m, n)))) n++;
+		const paths: string[] = [];
+		for (const m of modes) {
+			await this.app.vault.create(at(m, n), themeTemplate(m));
+			paths.push(at(m, n));
+		}
+		new Notice(`테마 파일 틀을 만들었습니다: ${paths.join(", ")}
+다른 편집기로 고친 뒤 가져오기에서 둘 다 체크해 가져오면 됩니다.`, 10000);
+		return paths;
 	}
 
 	/** 예시가 든 사용법 노트를 볼트 맨 위에 만들고 엶 (같은 이름이 있으면 번호) */

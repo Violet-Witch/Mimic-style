@@ -1,16 +1,35 @@
 // 테마 파일 틀: 손으로 고쳐 쓰라고 칸마다 주석을 단 파일 (미믹은 주석·끝 쉼표가 있어도 읽음)
+// 라이트·다크를 따로 만들게 두 파일로 나눔. {MODE} {BRIGHT} {OTHER} 자리를 채워서 씀
 // String.raw라서 JSON 안의 \n 은 글자 그대로 들어감
 
 export const THEME_TEMPLATE_NAME = "테마 틀";
 
-export const THEME_TEMPLATE = String.raw`// ─────────────────────────────────────────────────────────────
-// 미믹 테마 파일 틀
+export type TemplateMode = "light" | "dark";
+const BRIGHT: Record<TemplateMode, string> = { light: "라이트", dark: "다크" };
+
+/** 그 밝기의 틀 파일 이름 (확장자 빼고): "테마 틀 라이트" / "테마 틀 다크" */
+export function themeTemplateName(mode: TemplateMode): string {
+	return `${THEME_TEMPLATE_NAME} ${BRIGHT[mode]}`;
+}
+
+/** 그 밝기로 정해 둔 틀 글 */
+export function themeTemplate(mode: TemplateMode): string {
+	const other: TemplateMode = mode === "light" ? "dark" : "light";
+	return BASE.split("{MODE}").join(mode).split("{BRIGHT}").join(BRIGHT[mode]).split("{OTHER}").join(BRIGHT[other]);
+}
+
+const BASE = String.raw`// ─────────────────────────────────────────────────────────────
+// 미믹 테마 파일 틀 ({BRIGHT})
+//
+// 이 파일은 {BRIGHT} 테마 틀입니다. {OTHER} 테마는 같이 생긴 '테마 틀 {OTHER}' 파일을 고칩니다.
+// 두 파일을 고친 뒤 가져오기에서 같이 체크해 가져오면 테마 목록에 둘 다 들어가고,
+// 테마 칸에서 원하는 쪽을 고르면 됩니다. 한쪽만 써도 됩니다.
 //
 // 이 파일을 고쳐서 설정 > 미믹 > 가져오기로 고르면 테마 목록에 들어갑니다.
 // - // 로 시작하는 줄과 /* */ 사이는 주석이라 미믹이 읽지 않습니다. 지워도 됩니다.
 // - 칸은 다 빼도 됩니다. 빠졌거나 형식이 틀린 칸은 기본값이 됩니다.
 // - 글자는 늘 "큰따옴표" 안에 씁니다. 줄바꿈은 \n, 큰따옴표는 \", 역슬래시는 \\ 로 씁니다.
-// - 색은 "#rrggbb" 모양(예: "#ffd6e0")이고, ""(빈칸)으로 두면 테마 기본색입니다.
+// - 색은 "#rrggbb" 모양(예: "#ffd6e0")이고, ""(빈칸)으로 두면 {BRIGHT} 기본색입니다.
 // ─────────────────────────────────────────────────────────────
 {
   // 꼭 이 값이어야 미믹 파일로 읽습니다. 고치지 마세요.
@@ -18,7 +37,7 @@ export const THEME_TEMPLATE = String.raw`// ────────────
   "version": 2,
 
   // 테마 목록에 보일 이름. 비우면 파일 이름을 씁니다.
-  "name": "내 테마",
+  "name": "내 테마 {BRIGHT}",
 
   // ── 탭마다 겉모양 ─────────────────────────────────────────
   // 탭 이름: kakao(카톡) eta(에타) dc(디씨) twitter(트위터) memo(사과의 메모장)
@@ -27,8 +46,9 @@ export const THEME_TEMPLATE = String.raw`// ────────────
 
     // ── 카톡 ──
     "kakao": {
-      // 밝기: "system"(옵시디언 따라감) "light"(늘 밝게) "dark"(늘 어둡게)
-      "mode": "system",
+      // 밝기: 이 틀은 "{MODE}"({BRIGHT})입니다. 아래 색·CSS도 {BRIGHT} 화면에 맞춰 씁니다.
+      //      "light"(늘 밝게) "dark"(늘 어둡게) "system"(옵시디언 밝기를 따라감)
+      "mode": "{MODE}",
 
       // 글꼴: ""(시스템) "@mimic"(미믹 고딕)
       //      "name:글꼴이름"(기기에 깔린 글꼴이나 스니펫의 @font-face 이름)
@@ -57,9 +77,6 @@ export const THEME_TEMPLATE = String.raw`// ────────────
 
       // 추가 CSS: 이 탭 짤 안에만 적용됩니다. 한 줄로 쓰거나 \n 으로 줄을 나눕니다.
       // 사람마다: [data-name=\"민지\"] .mimic-kakao-bubble { ... }
-      // 다크일 때만 (& 는 짤 바깥 상자를 뜻함. 두 줄을 쉼표로 같이 써야 시스템·다크 둘 다 먹음):
-      //   .theme-dark &:not(.is-light) .mimic-kakao-bubble, &.is-dark .mimic-kakao-bubble { ... }
-      //   라이트일 때만: body:not(.theme-dark) &:not(.is-dark) .mimic-kakao-bubble, &.is-light .mimic-kakao-bubble { ... }
       // 쓸 수 있는 변수: --mimic-bg --mimic-text --mimic-avatar-bg --mimic-avatar-fg
       // 주요 클래스: .mimic-kakao .mimic-kakao-row(.is-mine/.is-other) .mimic-kakao-bubble
       //            .mimic-kakao-name .mimic-kakao-time .mimic-kakao-date .mimic-kakao-notice .mimic-kakao-avatar
@@ -69,7 +86,7 @@ export const THEME_TEMPLATE = String.raw`// ────────────
 
     // ── 에타 ──
     "eta": {
-      "mode": "system",
+      "mode": "{MODE}",
       "font": "",
       "bg": "",
       "transparent": false,
@@ -85,7 +102,7 @@ export const THEME_TEMPLATE = String.raw`// ────────────
 
     // ── 디씨 ── (프로필 사진·말풍선 칸 없음)
     "dc": {
-      "mode": "system",
+      "mode": "{MODE}",
       "font": "",
       "bg": "",
       "transparent": false,
@@ -97,7 +114,7 @@ export const THEME_TEMPLATE = String.raw`// ────────────
 
     // ── 트위터 ──
     "twitter": {
-      "mode": "system",
+      "mode": "{MODE}",
       "font": "",
       "bg": "",
       "transparent": false,
@@ -112,7 +129,7 @@ export const THEME_TEMPLATE = String.raw`// ────────────
 
     // ── 사과의 메모장 ──
     "memo": {
-      "mode": "system",
+      "mode": "{MODE}",
       "font": "",
       "bg": "",
       "transparent": false,

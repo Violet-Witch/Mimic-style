@@ -1,7 +1,7 @@
 // 글자 읽기·플러그인 연결 테스트 (화면은 tests/look.mjs 에서 진짜 브라우저로 봄)
 // 실행: npm test
 import { MarkdownView, Platform, drawn, fakeApp, fakeEditor, icons, notices, opened } from "obsidian";
-import { THEME_TEMPLATE } from "../src/theme-template";
+import { themeTemplate } from "../src/theme-template";
 import Mimic, { DEFAULT_COLORS, THANKS, defaultColor, explorerHideCss, isMimicData, scopeSummary, toggleScope } from "../src/main";
 import { SKINS, TEMPLATES, bodyStart, fillTemplate, findBlockLine, formatDate, formatTime, parseBoard, parseCounts, parseKakao, parseMemo, parseTwitter, parseWho, templateInsert } from "../src/parse";
 import { MIMIC_GOTHIC, bundleParts, decodeDataUrl, decodeFontUrl, fontDataUrl, fontKind, snippetFonts, fileFamily, fontCss, mergePeople, readBundle, readThemeFile, safeName, scopeCss, themeLabel } from "../src/themes";
@@ -122,8 +122,12 @@ function put(pl: any, skin: string, list: any[]) {
 		check("테마 파일 읽기: 아는 탭만, 값 걸러냄", !!t && Object.keys(t.skins).join() === "kakao,memo" && t.skins.kakao!.mode === "dark" && t.skins.kakao!.bubble === "fill" && t.skins.kakao!.mine === "#00ffaa" && !("evil" in t.skins.kakao!) && t.skins.memo!.bubble === "folded", t);
 		check("테마 파일 아님", readThemeFile("{}", "a.json", ["kakao"], "x") === null && readThemeFile("깨짐", "a.json", ["kakao"], "x") === null);
 		const all5 = ["kakao", "eta", "dc", "twitter", "memo"] as any;
-		const tpl = readBundle(THEME_TEMPLATE, "테마 틀.json", all5);
-		check("테마 틀: 주석 달린 채로 읽힘, 다섯 탭 기본값", !!tpl && tpl.name === "내 테마" && Object.keys(tpl.looks).join() === "kakao,eta,dc,twitter,memo" && tpl.looks.kakao!.bubble === "fill" && tpl.looks.memo!.bubble === "round" && bundleParts(tpl).join() === "looks", tpl);
+		const tpl = readBundle(themeTemplate("light"), "테마 틀 라이트.json", all5);
+		check("테마 틀: 주석 달린 채로 읽힘, 다섯 탭 기본값", !!tpl && tpl.name === "내 테마 라이트" && Object.keys(tpl.looks).join() === "kakao,eta,dc,twitter,memo" && tpl.looks.kakao!.bubble === "fill" && tpl.looks.memo!.bubble === "round" && bundleParts(tpl).join() === "looks", tpl);
+		check("테마 틀 라이트: 다섯 탭 다 라이트", Object.values(tpl!.looks).every((l: any) => l.mode === "light"));
+		const tplDark = readBundle(themeTemplate("dark"), "테마 틀 다크.json", all5);
+		check("테마 틀 다크: 이름과 다섯 탭 다 다크", !!tplDark && tplDark.name === "내 테마 다크" && Object.values(tplDark.looks).every((l: any) => l.mode === "dark"));
+		check("테마 틀: 채울 자리가 남지 않음", !/\{(MODE|BRIGHT|OTHER)\}/.test(themeTemplate("light") + themeTemplate("dark")));
 		const jc = readBundle([
 			"// 앞 주석",
 			"{ /* 블록 */ \"type\": \"mimic-theme\", \"name\": \"주석\",",
@@ -687,6 +691,13 @@ function put(pl: any, skin: string, list: any[]) {
 		const { cleanLook } = require("../src/themes");
 		const bad = cleanLook("kakao", { width: "넓게", scale: 999 });
 		check("이상한 값은 기본으로", bad.width === "" && bad.scale === 100);
+
+		console.log("테마 틀 두 파일");
+		const t1 = await pl.makeThemeTemplate();
+		check("라이트·다크 두 파일", t1.join() === "mimic-themes/테마 틀 라이트.json,mimic-themes/테마 틀 다크.json" && t1.every((x: string) => app.files.some((f: any) => f.path === x)), t1);
+		app.files.splice(app.files.findIndex((f: any) => f.path === "mimic-themes/테마 틀 라이트.json"), 1);
+		const t2 = await pl.makeThemeTemplate();
+		check("한쪽만 남아 있어도 둘 다 같은 번호로", t2.join() === "mimic-themes/테마 틀 라이트 2.json,mimic-themes/테마 틀 다크 2.json", t2);
 
 		console.log("사용법 노트");
 		const path = await pl.makeGuide();
